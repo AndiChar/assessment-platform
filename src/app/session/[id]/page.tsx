@@ -13,7 +13,10 @@ export default async function SessionPage({
 
   const session = await prisma.session.findUnique({
     where: { id },
-    include: { company: true },
+    include: {
+      company: true,
+      blocks: { orderBy: { block: "desc" }, take: 1 },
+    },
   });
 
   if (!session) notFound();
@@ -21,6 +24,7 @@ export default async function SessionPage({
   const questions = getQuestionsForRole(session.role);
   const currentQuestion = questions[session.currentStep];
   const isCompleted = !currentQuestion;
+  const lastSummary = session.blocks[0]?.summary ?? null;
 
   return (
     <main
@@ -39,6 +43,32 @@ export default async function SessionPage({
         currentTopic={currentQuestion?.topic}
         isCompleted={isCompleted}
       />
+
+      {lastSummary && (
+        <div
+          style={{
+            margin: "16px 0",
+            padding: 14,
+            borderRadius: 8,
+            background: "#f4f8ff",
+            border: "1px solid #d6e4ff",
+          }}
+        >
+          <p
+            style={{
+              margin: "0 0 6px",
+              fontSize: 12,
+              color: "#3b5bdb",
+              fontWeight: 600,
+            }}
+          >
+            Вот что я понял из предыдущего блока
+          </p>
+          <p style={{ margin: 0, fontSize: 15, color: "#222" }}>
+            {lastSummary}
+          </p>
+        </div>
+      )}
 
       {currentQuestion ? (
         <div>

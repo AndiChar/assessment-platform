@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
+import { askOllama } from "@/lib/ollama";
 
 export async function POST(
   req: Request,
@@ -24,7 +25,6 @@ export async function POST(
       return NextResponse.json({ error: "Сессия не найдена" }, { status: 404 });
     }
 
-    // Ищем вопрос в пуле, чтобы сохранить его текст/тип в таблицу Question
     const pool = getQuestionsForRole(session.role);
     const found = pool.find((q) => q.id === questionId);
 
@@ -63,7 +63,55 @@ export async function POST(
       },
     });
 
-    return NextResponse.json({ ok: true, currentStep: nextStep });
+    // Резюме блока каждые 5 ответов или в самом конце
+    let blockSummaryText: string | null = null;
+    const shouldSummarize = nextStep % 5 === 0 || isLast;
+
+    if (shouldSummarize) {
+      try {
+        const recentAnswers = await prisma.answer.findMany({
+          where: { sessionId: session.id },
+          orderBy: { createdAt: "asc" },
+          include: { question: true },
+        });
+
+        const context = recentAnswers
+          .slice(-5)
+          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`)
+          .join("\n\n");
+
+        blockSummaryText = await askOllama([
+          {
+            role: "system",
+            content:
+              "Ты — ведущий аудита компании. Отвечай кратко, по-русски, 2–3 предложениями, связным текстом без маркеров списка. Подытожь, что понял из последних ответов сотрудника, и выдели главную боль или наблюдение.",
+          },
+          {
+            role: "user",
+            content: `Должность: ${session.role}, отдел: ${session.department}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме «вот что я понял».`,
+          },
+        ]);
+
+        if (blockSummaryText) {
+          const blockNumber = Math.ceil(nextStep / 5);
+          await prisma.blockSummary.create({
+            data: {
+              sessionId: session.id,
+              block: blockNumber,
+              summary: blockSummaryText,
+            },
+          });
+        }
+      } catch (aiError) {
+        console.error("Ollama summary error:", aiError);
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      currentStep: nextStep,
+      blockSummary: blockSummaryText,
+    });
   } catch (error) {
     console.error("POST /api/session/[id]/answer error:", error);
     return NextResponse.json(
