@@ -21,17 +21,17 @@
 - [x] `questions/pool.roles.json` — вопросы для ролей
 - [x] `questions/pool.topics.json` — дополнительные вопросы по темам
 - [x] `questions/README.md` — правила ведения пула
-- [ ] `prisma/schema.prisma` — Company, Session, Question, Answer, BlockSummary, Report
-- [ ] `npx prisma migrate dev --name init`
+- [x] `prisma/schema.prisma` — Company, Session, Question, Answer, BlockSummary, Report
+- [x] `npx prisma migrate dev --name init`
 - [ ] Расширить `pool.universal.json` до 30–40 вопросов
 - [ ] Расширить `pool.roles.json` до 3–4 пилотных ролей (бухгалтер,
       менеджер по продажам, HR, руководитель отдела)
 
 ## Этап 2. Вход и сессия
 
-- [ ] Страница `/start`: выбор компании по коду, ввод отдела и должности
+- [x] Страница `/start`: выбор компании по коду, ввод отдела и должности
       (с возможностью ручного ввода)
-- [ ] Создание `Session`, установка httpOnly-cookie с `session_id`
+- [x] Создание `Session`, установка httpOnly-cookie с `session_id`
 - [ ] Восстановление сессии по cookie при повторном заходе:
       если `status = in_progress`, открываем на `currentStep`
 - [ ] Проверка: закрыл браузер, открыл ссылку снова — прогресс на месте
