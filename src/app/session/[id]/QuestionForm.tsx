@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PoolQuestion } from "@/lib/questions";
+import { getQuickReplies } from "@/lib/quickReplies";
 
 export default function QuestionForm({
   sessionId,
@@ -12,29 +13,43 @@ export default function QuestionForm({
   question: PoolQuestion;
 }) {
   const router = useRouter();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [details, setDetails] = useState("");
   const [value, setValue] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!value.trim()) {
-      setError("Напиши ответ, пожалуйста");
-      return;
-    }
+  const quickReplies =
+    question.type === "open" ? getQuickReplies(question) : [];
+
+  function toggleChip(chip: string) {
+    setSelected((prev) =>
+      prev.includes(chip) ? prev.filter((c) => c !== chip) : [...prev, chip]
+    );
+  }
+
+  function buildOpenAnswer() {
+    const parts = [...selected];
+    if (details.trim()) parts.push(details.trim());
+    return parts.join("; ");
+  }
+
+  async function sendAnswer(raw: string) {
     setError("");
     setLoading(true);
     try {
       const res = await fetch(`/api/session/${sessionId}/answer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ questionId: question.id, raw: value }),
+        body: JSON.stringify({ questionId: question.id, raw }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Не удалось сохранить ответ");
         return;
       }
+      setSelected([]);
+      setDetails("");
       setValue("");
       router.refresh();
     } catch {
@@ -42,6 +57,20 @@ export default function QuestionForm({
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const answer = question.type === "open" ? buildOpenAnswer() : value;
+    if (!answer.trim()) {
+      setError("Выбери вариант или напиши ответ");
+      return;
+    }
+    await sendAnswer(answer);
+  }
+
+  async function handleSkip() {
+    await sendAnswer("[пропущено]");
   }
 
   return (
@@ -86,24 +115,74 @@ export default function QuestionForm({
       )}
 
       {question.type === "open" && (
-        <textarea
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          rows={4}
-          placeholder="Твой ответ..."
-          style={{ padding: 10, fontFamily: "inherit", fontSize: 15 }}
-        />
+        <>
+          {quickReplies.length > 0 && (
+            <div>
+              <p style={{ fontSize: 13, color: "#666", margin: "0 0 6px" }}>
+                Быстрый выбор (можно несколько):
+              </p>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {quickReplies.map((chip) => {
+                  const active = selected.includes(chip);
+                  return (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => toggleChip(chip)}
+                      style={{
+                        padding: "6px 10px",
+                        borderRadius: 999,
+                        border: active ? "1px solid #0070f3" : "1px solid #ccc",
+                        background: active ? "#e7f0ff" : "#fff",
+                        color: active ? "#0050c0" : "#333",
+                        fontSize: 13,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {chip}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <textarea
+            value={details}
+            onChange={(e) => setDetails(e.target.value)}
+            rows={3}
+            placeholder="Добавь детали (необязательно, если выбрал(а) чипы)..."
+            style={{ padding: 10, fontFamily: "inherit", fontSize: 15 }}
+          />
+        </>
       )}
 
       {error && <p style={{ color: "crimson", margin: 0 }}>{error}</p>}
 
-      <button
-        type="submit"
-        disabled={loading}
-        style={{ padding: 10, fontSize: 16, cursor: "pointer" }}
-      >
-        {loading ? "Сохраняем..." : "Ответить"}
-      </button>
+      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        <button
+          type="submit"
+          disabled={loading}
+          style={{ padding: 10, fontSize: 16, cursor: "pointer" }}
+        >
+          {loading ? "Сохраняем..." : "Ответить"}
+        </button>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={handleSkip}
+          style={{
+            background: "transparent",
+            border: "none",
+            color: "#888",
+            fontSize: 13,
+            textDecoration: "underline",
+            cursor: "pointer",
+          }}
+        >
+          Пропустить вопрос
+        </button>
+      </div>
     </form>
   );
 }
