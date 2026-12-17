@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
 import { askOllama } from "@/lib/ollama";
+import { generateSessionReport } from "@/lib/report";
 
 export async function POST(
   req: Request,
@@ -63,9 +64,9 @@ export async function POST(
       },
     });
 
-    // Резюме блока каждые 5 ответов или в самом конце
+    // Резюме блока каждые 5 ответов (кроме последнего, если уже делаем отчёт)
     let blockSummaryText: string | null = null;
-    const shouldSummarize = nextStep % 5 === 0 || isLast;
+    const shouldSummarize = nextStep % 5 === 0 && !isLast;
 
     if (shouldSummarize) {
       try {
@@ -84,11 +85,11 @@ export async function POST(
           {
             role: "system",
             content:
-              "Ты — ведущий аудита компании. Отвечай кратко, по-русски, 2–3 предложениями, связным текстом без маркеров списка. Подытожь, что понял из последних ответов сотрудника, и выдели главную боль или наблюдение.",
+              "Ты — ведущий аудита компании. Отвечай кратко, по-русски, 2–3 предложениями, связным текстом без маркеров списка и без вступительных фраз вроде «Вот что я понял». Подытожь главную боль или наблюдение из ответов сотрудника.",
           },
           {
             role: "user",
-            content: `Должность: ${session.role}, отдел: ${session.department}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме «вот что я понял».`,
+            content: `Должность: ${session.role}, отдел: ${session.department}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме.`,
           },
         ]);
 
@@ -104,6 +105,15 @@ export async function POST(
         }
       } catch (aiError) {
         console.error("Ollama summary error:", aiError);
+      }
+    }
+
+    // В самом конце — генерируем итоговый отчёт
+    if (isLast) {
+      try {
+        await generateSessionReport(session.id);
+      } catch (reportError) {
+        console.error("Report generation error:", reportError);
       }
     }
 

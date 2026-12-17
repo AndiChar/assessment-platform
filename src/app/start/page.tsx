@@ -42,7 +42,7 @@ export default function StartPage() {
   const [existing, setExisting] = useState<ExistingSession | null>(null);
 
   useEffect(() => {
-    fetch("/api/session/current")
+    fetch("/api/session/current", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (data.session) setExisting(data.session);
@@ -100,6 +100,20 @@ export default function StartPage() {
           >
             Продолжить сессию →
           </Link>
+          <button
+            type="button"
+            onClick={() => setExisting(null)}
+            style={{
+              marginLeft: 14,
+              background: "transparent",
+              border: "none",
+              color: "#666",
+              cursor: "pointer",
+              textDecoration: "underline",
+            }}
+          >
+            Скрыть и начать новую
+          </button>
         </div>
       )}
 

@@ -8,8 +8,11 @@ type ChatMessage = {
 
 export async function askOllama(
   messages: ChatMessage[],
-  timeoutMs = 60000
+  opts?: { timeoutMs?: number; maxTokens?: number }
 ): Promise<string> {
+  const timeoutMs = opts?.timeoutMs ?? 60000;
+  const maxTokens = opts?.maxTokens ?? 250;
+
   const res = await fetch(`${BASE_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -20,7 +23,7 @@ export async function askOllama(
       keep_alive: "10m",
       options: {
         temperature: 0.3,
-        num_predict: 250,
+        num_predict: maxTokens,
       },
     }),
     signal: AbortSignal.timeout(timeoutMs),

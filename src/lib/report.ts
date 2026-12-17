@@ -1,0 +1,74 @@
+import { prisma } from "@/lib/db";
+import { askOllama } from "@/lib/ollama";
+
+export async function generateSessionReport(sessionId: string) {
+  const session = await prisma.session.findUnique({
+    where: { id: sessionId },
+    include: {
+      company: true,
+      answers: {
+        orderBy: { createdAt: "asc" },
+        include: { question: true },
+      },
+    },
+  });
+
+  if (!session) throw new Error("Session not found");
+
+  const transcript = session.answers
+    .map(
+      (a, i) =>
+        `[${a.question.topic}] Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`
+    )
+    .join("\n\n");
+
+  const prompt = `
+Ты — аналитик, готовящий отчёт для руководителя компании по итогам анонимного аудита.
+Компания: ${session.company.name}
+Отдел: ${session.department}
+Должность респондента: ${session.role}
+
+Ниже ответы сотрудника. Сформируй строго валидный JSON без markdown-разметки и без текста до/после JSON.
+Формат JSON:
+{
+  "process_map": "краткое описание реальных процессов и рутины (2-3 предложения)",
+  "top_pains": ["боль 1", "боль 2", "боль 3"],
+  "ai_hypotheses": ["гипотеза 1: где ИИ закрывает боль", "гипотеза 2"],
+  "task_draft": [
+    { "title": "название задачи", "role": "роль", "trigger": "триггер" }
+  ],
+  "limits": ["ограничение 1", "что нельзя отдавать ИИ и почему"]
+}
+
+Ответы сотрудника:
+${transcript}
+`.trim();
+
+  const raw = await askOllama(
+    [
+      {
+        role: "system",
+        content:
+          "Отвечай ТОЛЬКО валидным JSON-объектом. Без markdown, без пояснений.",
+      },
+      { role: "user", content: prompt },
+    ],
+    { timeoutMs: 120000, maxTokens: 1500 }
+  );
+
+  const jsonMatch = raw.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error("Ollama did not return JSON");
+  }
+
+  const payload = JSON.parse(jsonMatch[0]);
+
+  return prisma.report.upsert({
+    where: { sessionId: session.id },
+    update: { payload },
+    create: {
+      sessionId: session.id,
+      payload,
+    },
+  });
+}

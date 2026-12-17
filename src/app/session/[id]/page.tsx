@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 import QuestionForm from "./QuestionForm";
 import ProgressMap from "@/components/ProgressMap";
 
@@ -16,6 +17,7 @@ export default async function SessionPage({
     include: {
       company: true,
       blocks: { orderBy: { block: "desc" }, take: 1 },
+      report: true,
     },
   });
 
@@ -25,11 +27,12 @@ export default async function SessionPage({
   const currentQuestion = questions[session.currentStep];
   const isCompleted = !currentQuestion;
   const lastSummary = session.blocks[0]?.summary ?? null;
+  const reportPayload = session.report?.payload as any;
 
   return (
     <main
       style={{
-        maxWidth: 640,
+        maxWidth: 720,
         margin: "60px auto",
         padding: "0 20px",
         fontFamily: "sans-serif",
@@ -44,7 +47,7 @@ export default async function SessionPage({
         isCompleted={isCompleted}
       />
 
-      {lastSummary && (
+      {!isCompleted && lastSummary && (
         <div
           style={{
             margin: "16px 0",
@@ -54,19 +57,10 @@ export default async function SessionPage({
             border: "1px solid #d6e4ff",
           }}
         >
-          <p
-            style={{
-              margin: "0 0 6px",
-              fontSize: 12,
-              color: "#3b5bdb",
-              fontWeight: 600,
-            }}
-          >
+          <p style={{ margin: "0 0 6px", fontSize: 12, color: "#3b5bdb", fontWeight: 600 }}>
             Вот что я понял из предыдущего блока
           </p>
-          <p style={{ margin: 0, fontSize: 15, color: "#222" }}>
-            {lastSummary}
-          </p>
+          <p style={{ margin: 0, fontSize: 15, color: "#222" }}>{lastSummary}</p>
         </div>
       )}
 
@@ -82,11 +76,87 @@ export default async function SessionPage({
           />
         </div>
       ) : (
-        <div>
-          <h1>Спасибо! Вопросы пула пройдены</h1>
+        <div style={{ marginTop: 24 }}>
+          <h1>Спасибо! Аудит завершён</h1>
           <p style={{ color: "#555" }}>
-            Здесь на следующем шаге появится сводка и переход к отчёту.
+            {reportPayload
+              ? "Итоговый отчёт для руководителя сформирован и сохранён."
+              : "Сессия завершена. Отчёт ещё обрабатывается или Ollama не ответила вовремя."}
           </p>
+
+          {reportPayload && (
+            <div style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 18 }}>
+              <section>
+                <h2 style={{ fontSize: 16 }}>Карта процессов</h2>
+                <p>{reportPayload.process_map}</p>
+              </section>
+
+              <section>
+                <h2 style={{ fontSize: 16 }}>Главные боли</h2>
+                <ul>
+                  {(reportPayload.top_pains ?? []).map((p: string, i: number) => (
+                    <li key={i}>{p}</li>
+                  ))}
+                </ul>
+              </section>
+
+              <section>
+                <h2 style={{ fontSize: 16 }}>Где ИИ может помочь</h2>
+                <ul>
+                  {(reportPayload.ai_hypotheses ?? []).map((h: string, i: number) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              </section>
+
+              <section>
+                <h2 style={{ fontSize: 16 }}>Черновик задачника</h2>
+                <ul>
+                  {(reportPayload.task_draft ?? []).map((t: any, i: number) => (
+                    <li key={i}>
+                      <b>{t.title}</b> — роль: {t.role}, триггер: {t.trigger}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <section>
+                <h2 style={{ fontSize: 16 }}>Ограничения</h2>
+                <ul>
+                  {(reportPayload.limits ?? []).map((l: string, i: number) => (
+                    <li key={i}>{l}</li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          )}
+
+          <div style={{ marginTop: 28, display: "flex", gap: 12 }}>
+            <Link
+              href="/start"
+              style={{
+                padding: "10px 16px",
+                background: "#0070f3",
+                color: "#fff",
+                borderRadius: 6,
+                textDecoration: "none",
+              }}
+            >
+              Начать новый аудит
+            </Link>
+            <Link
+              href="/"
+              style={{
+                padding: "10px 16px",
+                border: "1px solid #ccc",
+                borderRadius: 6,
+                textDecoration: "none",
+                color: "#333",
+              }}
+            >
+              На главную
+            </Link>
+          </div>
         </div>
       )}
     </main>
