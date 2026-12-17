@@ -1,5 +1,7 @@
 import { prisma } from "@/lib/db";
+import { getQuestionsForRole } from "@/lib/questions";
 import { notFound } from "next/navigation";
+import QuestionForm from "./QuestionForm";
 
 export default async function SessionPage({
   params,
@@ -13,22 +15,43 @@ export default async function SessionPage({
     include: { company: true },
   });
 
-  if (!session) {
-    notFound();
-  }
+  if (!session) notFound();
+
+  const questions = getQuestionsForRole(session.role);
+  const currentQuestion = questions[session.currentStep];
 
   return (
-    <main style={{ maxWidth: 640, margin: "60px auto", padding: "0 20px", fontFamily: "sans-serif" }}>
-      <h1>Интервью началось</h1>
-      <p>
-        Компания: <b>{session.company.name}</b>
+    <main
+      style={{
+        maxWidth: 640,
+        margin: "60px auto",
+        padding: "0 20px",
+        fontFamily: "sans-serif",
+      }}
+    >
+      <p style={{ color: "#666", fontSize: 14 }}>
+        {session.company.name} · {session.department} · {session.role}
       </p>
-      <p>
-        Отдел: <b>{session.department}</b> · Должность: <b>{session.role}</b>
-      </p>
-      <p style={{ color: "#555", marginTop: 24 }}>
-        Движок интервью подключим следующим шагом.
-      </p>
+
+      {currentQuestion ? (
+        <div style={{ marginTop: 24 }}>
+          <p style={{ fontSize: 14, color: "#888", marginBottom: 4 }}>
+            Вопрос {session.currentStep + 1} из {questions.length}
+          </p>
+          <QuestionForm
+            key={currentQuestion.id}
+            sessionId={session.id}
+            question={currentQuestion}
+          />
+        </div>
+      ) : (
+        <div style={{ marginTop: 24 }}>
+          <h1>Спасибо! Вопросы пула пройдены</h1>
+          <p style={{ color: "#555" }}>
+            Здесь на следующем шаге появится сводка и переход к отчёту.
+          </p>
+        </div>
+      )}
     </main>
   );
 }
