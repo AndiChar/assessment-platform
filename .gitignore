@@ -26,3 +26,14 @@ yarn-error.log*
 .DS_Store
 .idea/
 .vscode/
+
+/src/generated/prisma
+node_modules/
+.next/
+.env
+prisma/*.db
+prisma/*.db-journal
+.agents/
+.claude/
+.windsurf/
+skills-lock.json

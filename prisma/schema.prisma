@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Company {
+  id        String    @id @default(cuid())
+  name      String
+  code      String    @unique
+  industry  String?
+  createdAt DateTime  @default(now())
+  sessions  Session[]
+  questions Question[]
+}
+
+model Session {
+  id          String         @id @default(cuid())
+  companyId   String
+  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  department  String
+  role        String
+  status      String         @default("in_progress") // in_progress | completed | abandoned
+  currentStep Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  answers     Answer[]
+  blocks      BlockSummary[]
+  report      Report?
+}
+
+model Question {
+  id        String   @id @default(cuid())
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  topic     String   // real_day | time_sinks | errors | automation | documents | limits
+  role      String?  // null = для всех ролей
+  text      String
+  type      String   // open | choice | scale
+  followUp  Json?
+  isActive  Boolean  @default(true)
+  answers   Answer[]
+}
+
+model Answer {
+  id         String   @id @default(cuid())
+  sessionId  String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+  raw        String
+  aiProbe    String?
+  createdAt  DateTime @default(now())
+}
+
+model BlockSummary {
+  id        String  @id @default(cuid())
+  sessionId String
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  block     Int
+  summary   String
+  insight   Json?
+}
+
+model Report {
+  id        String   @id @default(cuid())
+  sessionId String   @unique
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  payload   Json
+  createdAt DateTime @default(now())
+}
