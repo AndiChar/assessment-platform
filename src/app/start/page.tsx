@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 const DEPARTMENTS = [
   "Продажи",
@@ -23,6 +24,14 @@ const ROLES = [
   "Аналитик",
 ];
 
+type ExistingSession = {
+  id: string;
+  department: string;
+  role: string;
+  currentStep: number;
+  companyName: string;
+};
+
 export default function StartPage() {
   const router = useRouter();
   const [code, setCode] = useState("DEMO");
@@ -30,6 +39,16 @@ export default function StartPage() {
   const [role, setRole] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [existing, setExisting] = useState<ExistingSession | null>(null);
+
+  useEffect(() => {
+    fetch("/api/session/current")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.session) setExisting(data.session);
+      })
+      .catch(() => {});
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,6 +79,29 @@ export default function StartPage() {
       <p style={{ color: "#555" }}>
         Анонимно. Укажи только компанию, отдел и должность — ФИО не нужно.
       </p>
+
+      {existing && (
+        <div
+          style={{
+            marginTop: 20,
+            padding: 14,
+            border: "1px solid #cce5ff",
+            background: "#f0f8ff",
+            borderRadius: 6,
+          }}
+        >
+          <p style={{ margin: "0 0 8px 0", fontSize: 14 }}>
+            У тебя есть незавершённая сессия: <b>{existing.department}</b> · <b>{existing.role}</b>{" "}
+            (вопрос {existing.currentStep + 1})
+          </p>
+          <Link
+            href={`/session/${existing.id}`}
+            style={{ color: "#0070f3", fontWeight: 500 }}
+          >
+            Продолжить сессию →
+          </Link>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 24 }}>
         <label>

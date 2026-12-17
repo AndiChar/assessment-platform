@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
 import { notFound } from "next/navigation";
 import QuestionForm from "./QuestionForm";
+import ProgressMap from "@/components/ProgressMap";
 
 export default async function SessionPage({
   params,
@@ -19,6 +20,7 @@ export default async function SessionPage({
 
   const questions = getQuestionsForRole(session.role);
   const currentQuestion = questions[session.currentStep];
+  const isCompleted = !currentQuestion;
 
   return (
     <main
@@ -29,12 +31,17 @@ export default async function SessionPage({
         fontFamily: "sans-serif",
       }}
     >
-      <p style={{ color: "#666", fontSize: 14 }}>
+      <p style={{ color: "#666", fontSize: 14, marginBottom: 0 }}>
         {session.company.name} · {session.department} · {session.role}
       </p>
 
+      <ProgressMap
+        currentTopic={currentQuestion?.topic}
+        isCompleted={isCompleted}
+      />
+
       {currentQuestion ? (
-        <div style={{ marginTop: 24 }}>
+        <div>
           <p style={{ fontSize: 14, color: "#888", marginBottom: 4 }}>
             Вопрос {session.currentStep + 1} из {questions.length}
           </p>
@@ -45,7 +52,7 @@ export default async function SessionPage({
           />
         </div>
       ) : (
-        <div style={{ marginTop: 24 }}>
+        <div>
           <h1>Спасибо! Вопросы пула пройдены</h1>
           <p style={{ color: "#555" }}>
             Здесь на следующем шаге появится сводка и переход к отчёту.
