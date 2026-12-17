@@ -74,16 +74,39 @@ export default function StartPage() {
   }
 
   return (
-    <main style={{ maxWidth: 520, margin: "60px auto", padding: "0 20px", fontFamily: "sans-serif" }}>
+    <main style={{ maxWidth: 560, margin: "60px auto", padding: "0 20px", fontFamily: "sans-serif" }}>
       <h1>Начало аудита</h1>
-      <p style={{ color: "#555" }}>
-        Анонимно. Укажи только компанию, отдел и должность — ФИО не нужно.
-      </p>
+
+      <div
+        style={{
+          margin: "16px 0 24px",
+          padding: 16,
+          background: "#f4f8ff",
+          border: "1px solid #d6e4ff",
+          borderRadius: 8,
+          fontSize: 14,
+          lineHeight: 1.5,
+        }}
+      >
+        <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
+          ⏱ Опрос займёт около 15–20 минут
+        </p>
+        <p style={{ margin: "0 0 8px" }}>
+          Это не формальный опрос «для галочки». Чем подробнее вы опишете реальные
+          задачи, тем точнее мы поймём, какую рутину можно снять с вас и вашего отдела.
+        </p>
+        <p style={{ margin: 0 }}>
+          Ответы анонимны: имя не спрашиваем, в отчёт уходит только обобщённая
+          картина. Пожалуйста, отвечайте честно и развёрнуто — от этого зависит,
+          какие задачи попадут в план автоматизации. Можно прервать и вернуться:
+          прогресс сохраняется.
+        </p>
+      </div>
 
       {existing && (
         <div
           style={{
-            marginTop: 20,
+            marginBottom: 20,
             padding: 14,
             border: "1px solid #cce5ff",
             background: "#f0f8ff",
@@ -117,7 +140,7 @@ export default function StartPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 24 }}>
+      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <label>
           Код компании
           <input

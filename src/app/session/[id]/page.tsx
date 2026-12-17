@@ -3,6 +3,7 @@ import { getQuestionsForRole } from "@/lib/questions";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import QuestionForm from "./QuestionForm";
+import SummaryConfirmation from "./SummaryConfirmation";
 import ProgressMap from "@/components/ProgressMap";
 
 export default async function SessionPage({
@@ -128,6 +129,11 @@ export default async function SessionPage({
                   ))}
                 </ul>
               </section>
+
+              <SummaryConfirmation
+                sessionId={session.id}
+                feedback={reportPayload.feedback ?? null}
+              />
             </div>
           )}
 
