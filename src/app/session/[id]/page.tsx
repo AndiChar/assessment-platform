@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { getQuestionsForRole } from "@/lib/questions";
+import { getQuestionsForRole, type PoolQuestion } from "@/lib/questions";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import QuestionForm from "./QuestionForm";
@@ -25,8 +25,19 @@ export default async function SessionPage({
   if (!session) notFound();
 
   const questions = getQuestionsForRole(session.role);
-  const currentQuestion = questions[session.currentStep];
-  const isCompleted = !currentQuestion;
+  const baseQuestion = questions[session.currentStep];
+
+  const isFollowUp = Boolean(session.pendingQuestionText);
+  const displayQuestion: PoolQuestion | undefined = isFollowUp
+    ? {
+        id: session.pendingQuestionId ?? `followup_${session.id}`,
+        topic: baseQuestion?.topic ?? "real_day",
+        text: session.pendingQuestionText ?? "",
+        type: "open",
+      }
+    : baseQuestion;
+
+  const isCompleted = !displayQuestion;
   const lastSummary = session.blocks[0]?.summary ?? null;
   const reportPayload = session.report?.payload as any;
 
@@ -44,7 +55,7 @@ export default async function SessionPage({
       </p>
 
       <ProgressMap
-        currentTopic={currentQuestion?.topic}
+        currentTopic={displayQuestion?.topic}
         isCompleted={isCompleted}
       />
 
@@ -65,15 +76,17 @@ export default async function SessionPage({
         </div>
       )}
 
-      {currentQuestion ? (
+      {displayQuestion ? (
         <div>
           <p style={{ fontSize: 14, color: "#888", marginBottom: 4 }}>
-            Вопрос {session.currentStep + 1} из {questions.length}
+            Блок {Math.min(session.currentStep + 1, questions.length)} из {questions.length}
+            {isFollowUp ? " · уточнение" : ""}
           </p>
           <QuestionForm
-            key={currentQuestion.id}
+            key={displayQuestion.id}
             sessionId={session.id}
-            question={currentQuestion}
+            question={displayQuestion}
+            isFollowUp={isFollowUp}
           />
         </div>
       ) : (

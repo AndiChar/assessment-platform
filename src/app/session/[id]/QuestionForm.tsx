@@ -8,9 +8,11 @@ import { getQuickReplies } from "@/lib/quickReplies";
 export default function QuestionForm({
   sessionId,
   question,
+  isFollowUp,
 }: {
   sessionId: string;
   question: PoolQuestion;
+  isFollowUp?: boolean;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>([]);
@@ -20,7 +22,7 @@ export default function QuestionForm({
   const [error, setError] = useState("");
 
   const quickReplies =
-    question.type === "open" ? getQuickReplies(question) : [];
+    question.type === "open" && !isFollowUp ? getQuickReplies(question) : [];
 
   function toggleChip(chip: string) {
     setSelected((prev) =>
@@ -82,11 +84,28 @@ export default function QuestionForm({
         @keyframes ap-spin {
           to { transform: rotate(360deg); }
         }
-        @keyframes ap-pulse {
-          0% { transform: translateX(-100%); }
-          100% { transform: translateX(250%); }
+        @keyframes ap-fill {
+          0% { width: 0%; }
+          100% { width: 100%; }
         }
       `}</style>
+
+      {isFollowUp && (
+        <span
+          style={{
+            alignSelf: "flex-start",
+            fontSize: 12,
+            padding: "3px 8px",
+            borderRadius: 999,
+            background: "#fff3cd",
+            border: "1px solid #ffe69c",
+            color: "#664d03",
+            fontWeight: 500,
+          }}
+        >
+          Уточняющий вопрос по вашему ответу
+        </span>
+      )}
 
       <h1 style={{ fontSize: 22, margin: 0 }}>{question.text}</h1>
 
@@ -161,7 +180,11 @@ export default function QuestionForm({
             value={details}
             onChange={(e) => setDetails(e.target.value)}
             rows={3}
-            placeholder="Добавь детали (необязательно, если выбрал(а) чипы)..."
+            placeholder={
+              isFollowUp
+                ? "Напиши уточнение..."
+                : "Добавь детали (необязательно, если выбрал(а) чипы)..."
+            }
             style={{ padding: 10, fontFamily: "inherit", fontSize: 15 }}
           />
         </>
@@ -223,25 +246,23 @@ export default function QuestionForm({
         <div style={{ marginTop: 4 }}>
           <div
             style={{
-              height: 4,
+              height: 5,
               background: "#e8eef8",
-              borderRadius: 2,
+              borderRadius: 3,
               overflow: "hidden",
-              position: "relative",
             }}
           >
             <div
               style={{
-                height: 4,
-                width: "35%",
+                height: 5,
                 background: "#0070f3",
-                borderRadius: 2,
-                animation: "ap-pulse 1.2s ease-in-out infinite",
+                borderRadius: 3,
+                animation: "ap-fill 2s ease-in-out infinite",
               }}
             />
           </div>
-          <p style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
-            Анализируем ответы блока, это может занять несколько секунд...
+          <p style={{ fontSize: 12, color: "#888", marginTop: 6 }}>
+            Анализируем ответ, это может занять несколько секунд...
           </p>
         </div>
       )}

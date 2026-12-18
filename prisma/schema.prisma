@@ -17,31 +17,36 @@ model Company {
 }
 
 model Session {
-  id          String         @id @default(cuid())
-  companyId   String
-  company     Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  department  String
-  role        String
-  status      String         @default("in_progress") // in_progress | completed | abandoned
-  currentStep Int            @default(0)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  answers     Answer[]
-  blocks      BlockSummary[]
-  report      Report?
+  id                  String         @id @default(cuid())
+  companyId           String
+  company             Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  department          String
+  role                String
+  status              String         @default("in_progress")
+  currentStep         Int            @default(0)
+  pendingQuestionText String?
+  pendingQuestionId   String?
+  followUpDepth       Int            @default(0)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  answers             Answer[]
+  blocks              BlockSummary[]
+  report              Report?
 }
 
 model Question {
-  id        String   @id @default(cuid())
-  companyId String?
-  company   Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
-  topic     String   // real_day | time_sinks | errors | automation | documents | limits
-  role      String?  // null = для всех ролей
-  text      String
-  type      String   // open | choice | scale
-  followUp  Json?
-  isActive  Boolean  @default(true)
-  answers   Answer[]
+  id              String   @id @default(cuid())
+  companyId       String?
+  company         Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  topic           String
+  role            String?
+  text            String
+  type            String
+  followUp        Json?
+  isActive        Boolean  @default(true)
+  isFollowUp      Boolean  @default(false)
+  parentQuestionId String?
+  answers         Answer[]
 }
 
 model Answer {

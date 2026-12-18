@@ -15,7 +15,11 @@ export async function generateSessionReport(sessionId: string) {
 
   if (!session) throw new Error("Session not found");
 
-  const transcript = session.answers
+  const validAnswers = session.answers.filter(
+    (a) => a.raw.trim() !== "[пропущено]"
+  );
+
+  const transcript = validAnswers
     .map(
       (a, i) =>
         `[${a.question.topic}] Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`
