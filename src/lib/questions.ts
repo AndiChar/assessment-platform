@@ -13,6 +13,7 @@ export type PoolQuestion = {
 
 type PoolFile = {
   version: number;
+  blocks?: { id: string; title: string; questions: PoolQuestion[] }[];
   topics?: { id: string; title: string; questions: PoolQuestion[] }[];
   roles?: { role: string; questions: PoolQuestion[] }[];
 };
@@ -24,31 +25,32 @@ function readPool(filename: string): PoolFile {
 }
 
 export function getQuestionsForRole(role: string): PoolQuestion[] {
-  const universal = readPool("pool.universal.json");
+  const interview = readPool("pool.interview.json");
   const roles = readPool("pool.roles.json");
-  const topics = readPool("pool.topics.json");
 
-  const fromUniversal =
-    universal.topics?.flatMap((t) => t.questions ?? []) ?? [];
-
-  const fromTopics =
-    topics.topics?.flatMap((t) => t.questions ?? []) ?? [];
+  const fromInterview =
+    interview.blocks?.flatMap((b) => b.questions ?? []) ?? [];
 
   const normalizedRole = role.trim().toLowerCase();
-  const fromRole =
-    roles.roles
-      ?.filter((r) => r.role.trim().toLowerCase() === normalizedRole)
-      .flatMap((r) => r.questions ?? []) ?? [];
+
+  const roleEntry =
+    roles.roles?.find((r) => r.role.trim().toLowerCase() === normalizedRole) ??
+    roles.roles?.find((r) => {
+      const rName = r.role.trim().toLowerCase();
+      return normalizedRole.includes(rName) || rName.includes(normalizedRole);
+    });
+
+  const fromRole = roleEntry?.questions ?? [];
 
   const seen = new Set<string>();
   const result: PoolQuestion[] = [];
 
-  for (const q of [...fromUniversal, ...fromRole, ...fromTopics]) {
+  for (const q of [...fromInterview, ...fromRole]) {
     if (!seen.has(q.id)) {
       seen.add(q.id);
       result.push(q);
     }
   }
 
-  return result;
+  return result.slice(0, 25);
 }

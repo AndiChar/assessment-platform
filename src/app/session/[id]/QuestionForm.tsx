@@ -78,6 +78,16 @@ export default function QuestionForm({
       onSubmit={handleSubmit}
       style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16 }}
     >
+      <style>{`
+        @keyframes ap-spin {
+          to { transform: rotate(360deg); }
+        }
+        @keyframes ap-pulse {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(250%); }
+        }
+      `}</style>
+
       <h1 style={{ fontSize: 22, margin: 0 }}>{question.text}</h1>
 
       {question.type === "choice" && question.options && (
@@ -163,10 +173,35 @@ export default function QuestionForm({
         <button
           type="submit"
           disabled={loading}
-          style={{ padding: 10, fontSize: 16, cursor: "pointer" }}
+          style={{
+            padding: 10,
+            fontSize: 16,
+            cursor: loading ? "not-allowed" : "pointer",
+            opacity: loading ? 0.8 : 1,
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+          }}
         >
-          {loading ? "Сохраняем..." : "Ответить"}
+          {loading ? (
+            <>
+              <span
+                style={{
+                  width: 16,
+                  height: 16,
+                  border: "2px solid #ccc",
+                  borderTopColor: "#0070f3",
+                  borderRadius: "50%",
+                  animation: "ap-spin 0.8s linear infinite",
+                }}
+              />
+              ИИ думает...
+            </>
+          ) : (
+            "Ответить"
+          )}
         </button>
+
         <button
           type="button"
           disabled={loading}
@@ -177,12 +212,39 @@ export default function QuestionForm({
             color: "#888",
             fontSize: 13,
             textDecoration: "underline",
-            cursor: "pointer",
+            cursor: loading ? "not-allowed" : "pointer",
           }}
         >
           Пропустить вопрос
         </button>
       </div>
+
+      {loading && (
+        <div style={{ marginTop: 4 }}>
+          <div
+            style={{
+              height: 4,
+              background: "#e8eef8",
+              borderRadius: 2,
+              overflow: "hidden",
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                height: 4,
+                width: "35%",
+                background: "#0070f3",
+                borderRadius: 2,
+                animation: "ap-pulse 1.2s ease-in-out infinite",
+              }}
+            />
+          </div>
+          <p style={{ fontSize: 12, color: "#888", marginTop: 4 }}>
+            Анализируем ответы блока, это может занять несколько секунд...
+          </p>
+        </div>
+      )}
     </form>
   );
 }

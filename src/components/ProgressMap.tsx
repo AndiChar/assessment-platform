@@ -1,9 +1,9 @@
 const STAGES = [
-  { id: "intro", label: "Знакомство", topics: [] as string[] },
-  { id: "day", label: "Мой день", topics: ["real_day"] },
-  { id: "pains", label: "Боли", topics: ["time_sinks", "errors", "automation"] },
-  { id: "docs", label: "Документы", topics: ["documents"] },
-  { id: "limits", label: "Ограничения", topics: ["limits"] },
+  { id: "block1", label: "Общий", topics: ["real_day", "time_sinks", "automation"] },
+  { id: "block2", label: "Документы", topics: ["documents"] },
+  { id: "block3", label: "Коммуникации", topics: ["communications"] },
+  { id: "block4", label: "Отчётность", topics: ["reporting"] },
+  { id: "block5", label: "Специфика роли", topics: ["role_specific"] },
   { id: "final", label: "Итог", topics: ["__done__"] },
 ];
 
