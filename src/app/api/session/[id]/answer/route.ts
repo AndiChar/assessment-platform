@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
 import { askOllama } from "@/lib/ollama";
-import { generateSessionReport } from "@/lib/report";
 import { evaluateAnswer, generateFinalAiQuestion } from "@/lib/interview";
 
 export async function POST(
@@ -73,29 +72,12 @@ export async function POST(
     const isSkipped = raw === "[пропущено]";
 
     if (isFinalAi) {
-      if (session.aiFinalStage < 2) {
-        const transcript = validAnswersNow
-          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`)
-          .join("\n\n");
-
-        const q = await generateFinalAiQuestion({
-          role: session.role,
-          department: session.department,
-          transcript,
-          stage: session.aiFinalStage + 1,
-        });
-
-        nextPendingText = q;
-        nextPendingId = `ai_final_${session.aiFinalStage + 1}`;
-        nextAiFinalStage = session.aiFinalStage + 1;
-        nextStep = pool.length;
-      } else {
-        nextPendingText = null;
-        nextPendingId = null;
-        nextStep = pool.length;
-        nextAiFinalStage = 3;
-        finishSession = true;
-      }
+      // Ответили на единственный финальный вопрос ИИ → сразу завершаем сессию
+      nextPendingText = null;
+      nextPendingId = null;
+      nextStep = pool.length;
+      nextAiFinalStage = 3;
+      finishSession = true;
     } else if (isSkipped) {
       nextStep = session.currentStep + 1;
     } else if (!wasFollowUp) {
@@ -121,7 +103,7 @@ export async function POST(
 
     if (nextStep > pool.length) nextStep = pool.length;
 
-    // После базовых 25 вопросов — 1–2 финальных вопроса от ИИ про боли
+    // После базовых вопросов — один финальный вопрос от ИИ (если есть хоть какие-то ответы)
     if (
       !finishSession &&
       !isFinalAi &&
@@ -130,13 +112,13 @@ export async function POST(
       nextAiFinalStage === 0
     ) {
       if (validAnswersNow.length === 0) {
-        nextStep = pool.length;
-        nextAiFinalStage = 3;
         finishSession = true;
+        nextAiFinalStage = 3;
       } else {
         const transcript = validAnswersNow
-          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`)
-          .join("\n\n");
+          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw.slice(0, 300)}`)
+          .join("\n\n")
+          .slice(0, 5000);
 
         const q = await generateFinalAiQuestion({
           role: session.role,
@@ -181,8 +163,9 @@ export async function POST(
           blockSummaryText = "В этом блоке нет содержательных ответов — резюме не сформировано.";
         } else {
           const context = recentValid
-            .map((a) => `Вопрос: ${a.question.text}\nОтвет: ${a.raw}`)
-            .join("\n\n");
+            .map((a) => `Вопрос: ${a.question.text}\nОтвет: ${a.raw.slice(0, 350)}`)
+            .join("\n\n")
+            .slice(0, 4000);
 
           blockSummaryText = await askOllama([
             {
@@ -208,14 +191,7 @@ export async function POST(
       }
     }
 
-    if (finishSession) {
-      try {
-        await generateSessionReport(session.id);
-      } catch (reportError) {
-        console.error("Report generation error:", reportError);
-      }
-    }
-
+    // Отчёт теперь генерируется отдельным запросом на экране завершения!
     return NextResponse.json({
       ok: true,
       currentStep: nextStep,

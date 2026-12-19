@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import QuestionForm from "./QuestionForm";
 import SummaryConfirmation from "./SummaryConfirmation";
+import ReportGenerator from "./ReportGenerator";
 import ProgressMap from "@/components/ProgressMap";
 import InsightCard from "@/components/InsightCard";
 import EngagementBanner from "@/components/EngagementBanner";
@@ -135,6 +136,8 @@ export default async function SessionPage({
         <div style={{ marginTop: 24 }}>
           <h1>Спасибо! Аудит завершён</h1>
 
+          {!reportPayload && <ReportGenerator sessionId={session.id} />}
+
           {reportPayload?.insufficient_data ? (
             <div
               style={{
@@ -152,67 +155,93 @@ export default async function SessionPage({
                   "Вы пропустили почти все вопросы. Отнеситесь, пожалуйста, к опросу серьёзнее: без конкретных ответов мы не сможем понять ваши боли и подготовить план автоматизации."}
               </p>
             </div>
-          ) : (
+          ) : reportPayload ? (
             <>
               <p style={{ color: "#555" }}>
-                {reportPayload
-                  ? "Итоговый отчёт для руководителя сформирован и сохранён."
-                  : "Сессия завершена. Отчёт ещё обрабатывается или Ollama не ответила вовремя."}
+                Итоговый отчёт для руководителя сформирован и сохранён.
               </p>
 
-              {reportPayload && (
-                <div style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 18 }}>
-                  <section>
-                    <h2 style={{ fontSize: 16 }}>Карта процессов</h2>
-                    <p>{reportPayload.process_map}</p>
-                  </section>
+              <div style={{ marginTop: 24, display: "flex", flexDirection: "column", gap: 18 }}>
+                <section>
+                  <h2 style={{ fontSize: 16 }}>Карта процессов</h2>
+                  <p>{reportPayload.process_map}</p>
+                </section>
 
-                  <section>
-                    <h2 style={{ fontSize: 16 }}>Главные боли</h2>
-                    <ul>
-                      {(reportPayload.top_pains ?? []).map((p: string, i: number) => (
-                        <li key={i}>{p}</li>
-                      ))}
-                    </ul>
-                  </section>
+                <section>
+                  <h2 style={{ fontSize: 16 }}>Главные боли</h2>
+                  <ul>
+                    {(reportPayload.top_pains ?? []).map((p: string, i: number) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                </section>
 
-                  <section>
-                    <h2 style={{ fontSize: 16 }}>Где ИИ может помочь</h2>
-                    <ul>
-                      {(reportPayload.ai_hypotheses ?? []).map((h: string, i: number) => (
-                        <li key={i}>{h}</li>
-                      ))}
-                    </ul>
-                  </section>
+                <section>
+                  <h2 style={{ fontSize: 16 }}>Где ИИ может помочь</h2>
+                  <ul>
+                    {(reportPayload.ai_hypotheses ?? []).map((h: string, i: number) => (
+                      <li key={i}>{h}</li>
+                    ))}
+                  </ul>
+                </section>
 
-                  <section>
-                    <h2 style={{ fontSize: 16 }}>Черновик задачника</h2>
-                    <ul>
-                      {(reportPayload.task_draft ?? []).map((t: any, i: number) => (
-                        <li key={i}>
-                          <b>{t.title}</b> — роль: {t.role}, триггер: {t.trigger}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                <section>
+                  <h2 style={{ fontSize: 16 }}>Предлагаемые решения ИИ</h2>
+                  {(reportPayload.ai_solutions ?? []).length === 0 && (
+                    <p style={{ color: "#888", fontSize: 14 }}>Нет данных</p>
+                  )}
+                  {(reportPayload.ai_solutions ?? []).map((s: any, i: number) => (
+                    <div
+                      key={i}
+                      style={{
+                        marginBottom: 10,
+                        padding: 12,
+                        border: "1px solid #eee",
+                        borderRadius: 6,
+                        background: "#fafafa",
+                      }}
+                    >
+                      <div style={{ fontWeight: 600 }}>{s.pain}</div>
+                      <div style={{ fontSize: 14, marginTop: 4 }}>
+                        <b>Как:</b> {s.how}
+                      </div>
+                      <div style={{ fontSize: 13, color: "#555", marginTop: 2 }}>
+                        <b>Инструменты:</b> {s.tools || "—"}
+                      </div>
+                      <div style={{ fontSize: 13, color: "#555", marginTop: 2 }}>
+                        <b>Эффект:</b> {s.expected_effect || s.effect || "—"}
+                      </div>
+                    </div>
+                  ))}
+                </section>
 
-                  <section>
-                    <h2 style={{ fontSize: 16 }}>Ограничения</h2>
-                    <ul>
-                      {(reportPayload.limits ?? []).map((l: string, i: number) => (
-                        <li key={i}>{l}</li>
-                      ))}
-                    </ul>
-                  </section>
+                <section>
+                  <h2 style={{ fontSize: 16 }}>Черновик задачника</h2>
+                  <ul>
+                    {(reportPayload.task_draft ?? []).map((t: any, i: number) => (
+                      <li key={i}>
+                        <b>{t.title}</b> — роль: {t.role}, триггер: {t.trigger}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
 
-                  <SummaryConfirmation
-                    sessionId={session.id}
-                    feedback={reportPayload.feedback ?? null}
-                  />
-                </div>
-              )}
+                <section>
+                  <h2 style={{ fontSize: 16 }}>Ограничения</h2>
+                  <ul>
+                    {(reportPayload.limits ?? []).map((l: string, i: number) => (
+                      <li key={i}>{l}</li>
+                    ))}
+                  </ul>
+                </section>
+
+                <SummaryConfirmation
+                  sessionId={session.id}
+                  feedback={reportPayload.feedback ?? null}
+                />
+              </div>
             </>
-          )}
+          ) : null}
 
           <div style={{ marginTop: 28, display: "flex", gap: 12 }}>
             <Link

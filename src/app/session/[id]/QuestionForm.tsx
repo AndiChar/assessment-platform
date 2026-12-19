@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PoolQuestion } from "@/lib/questions";
 import { getQuickReplies } from "@/lib/quickReplies";
+import { useSpeechRecognition } from "@/lib/useSpeechRecognition";
 
 export default function QuestionForm({
   sessionId,
@@ -21,12 +22,38 @@ export default function QuestionForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { listening, supported, start, stop } = useSpeechRecognition();
+
+  const [hint, setHint] = useState("");
+  const [hintLoading, setHintLoading] = useState(false);
 
   useEffect(() => {
     if (question.type === "open") {
       textareaRef.current?.focus();
     }
   }, [question.id, question.type]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setHint("");
+    setHintLoading(true);
+    fetch(`/api/session/${sessionId}/hint`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questionId: question.id, questionText: question.text }),
+    })
+      .then((r) => r.json())
+      .then((d) => {
+        if (!cancelled && d.hint) setHint(d.hint);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setHintLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, question.id, question.text]);
 
   const quickReplies =
     question.type === "open" && !isFollowUp && !isAiFinal
@@ -40,11 +67,7 @@ export default function QuestionForm({
       if (lowerPrev.includes(lowerChip)) {
         const escaped = chip.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const re = new RegExp(`(^|;\\s*)${escaped}(?=;|$)`, "i");
-        return prev
-          .replace(re, "")
-          .replace(/^;\s*/, "")
-          .replace(/;\s*$/, "")
-          .trim();
+        return prev.replace(re, "").replace(/^;\s*/, "").replace(/;\s*$/, "").trim();
       }
       const trimmed = prev.trim();
       return trimmed ? `${trimmed}; ${chip}` : chip;
@@ -92,49 +115,62 @@ export default function QuestionForm({
     await sendAnswer("[пропущено]");
   }
 
+  function handleMic() {
+    if (listening) {
+      stop();
+    } else {
+      start((fullText) => setValue(fullText), value);
+    }
+  }
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16 }}
-    >
+    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16 }}>
       <style>{`
         @keyframes ap-spin { to { transform: rotate(360deg); } }
         @keyframes ap-fill { 0% { width: 0%; } 100% { width: 100%; } }
       `}</style>
 
       {isAiFinal ? (
-        <span
-          style={{
-            alignSelf: "flex-start",
-            fontSize: 12,
-            padding: "3px 8px",
-            borderRadius: 999,
-            background: "#f3e8ff",
-            border: "1px solid #d8b4fe",
-            color: "#6b21a8",
-            fontWeight: 500,
-          }}
-        >
+        <span style={{ alignSelf: "flex-start", fontSize: 12, padding: "3px 8px", borderRadius: 999, background: "#f3e8ff", border: "1px solid #d8b4fe", color: "#6b21a8", fontWeight: 500 }}>
           Финальный вопрос от ИИ — про боли и автоматизацию
         </span>
       ) : isFollowUp ? (
-        <span
-          style={{
-            alignSelf: "flex-start",
-            fontSize: 12,
-            padding: "3px 8px",
-            borderRadius: 999,
-            background: "#fff3cd",
-            border: "1px solid #ffe69c",
-            color: "#664d03",
-            fontWeight: 500,
-          }}
-        >
+        <span style={{ alignSelf: "flex-start", fontSize: 12, padding: "3px 8px", borderRadius: 999, background: "#fff3cd", border: "1px solid #ffe69c", color: "#664d03", fontWeight: 500 }}>
           Уточняющий вопрос по вашему ответу
         </span>
       ) : null}
 
       <h1 style={{ fontSize: 22, margin: 0 }}>{question.text}</h1>
+
+      {/* ИИ-подсказка */}
+      {(hintLoading || hint) && question.type === "open" && (
+        <div
+          style={{
+            padding: 12,
+            borderRadius: 8,
+            background: "#f7f7fb",
+            border: "1px dashed #d0d0e0",
+            opacity: 0.55,
+            fontStyle: "italic",
+            fontSize: 14,
+            color: "#333",
+          }}
+        >
+          <div style={{ fontSize: 11, color: "#666", marginBottom: 4, fontStyle: "normal" }}>
+            {hintLoading ? "ИИ готовит пример ответа…" : "Пример ответа (подсказка ИИ, можно использовать как структуру)"}
+          </div>
+          {hint && <div>{hint}</div>}
+          {hint && (
+            <button
+              type="button"
+              onClick={() => setValue(hint)}
+              style={{ marginTop: 8, background: "transparent", border: "none", color: "#0070f3", cursor: "pointer", fontSize: 12, fontStyle: "normal" }}
+            >
+              Вставить в поле →
+            </button>
+          )}
+        </div>
+      )}
 
       {question.type === "choice" && question.options && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -215,7 +251,7 @@ export default function QuestionForm({
                 submitAnswer();
               }
             }}
-            rows={3}
+            rows={4}
             autoFocus
             placeholder={
               isAiFinal
@@ -226,6 +262,35 @@ export default function QuestionForm({
             }
             style={{ padding: 10, fontFamily: "inherit", fontSize: 15 }}
           />
+
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <button
+              type="button"
+              onClick={handleMic}
+              disabled={!supported}
+              title={supported ? "Голосовой ввод" : "Браузер не поддерживает голосовой ввод"}
+              style={{
+                padding: "6px 10px",
+                borderRadius: 999,
+                border: listening ? "1px solid #d93025" : "1px solid #ccc",
+                background: listening ? "#ffecec" : "#fff",
+                color: listening ? "#d93025" : "#333",
+                fontSize: 13,
+                cursor: supported ? "pointer" : "not-allowed",
+                opacity: supported ? 1 : 0.5,
+              }}
+            >
+              {listening ? "⏹ Стоп" : "🎤 Голосом"}
+            </button>
+            {listening && (
+              <span style={{ fontSize: 12, color: "#d93025" }}>Идёт запись...</span>
+            )}
+            {!supported && (
+              <span style={{ fontSize: 12, color: "#888" }}>
+                Голосовой ввод не поддерживается в этом браузере
+              </span>
+            )}
+          </div>
         </>
       )}
 

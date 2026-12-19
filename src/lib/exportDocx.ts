@@ -21,15 +21,26 @@ function p(text: string, opts?: { bold?: boolean; size?: number }) {
 }
 
 function bulletList(items: string[]) {
-  if (!items || items.length === 0) {
-    return [p("Нет данных")];
-  }
+  if (!items || items.length === 0) return [p("Нет данных")];
   return items.map(
     (item) =>
       new Paragraph({
         text: `• ${item}`,
         bullet: { level: 0 },
         spacing: { after: 80 },
+      })
+  );
+}
+
+function solutionParagraphs(solutions: any[]) {
+  if (!solutions || solutions.length === 0) return [p("Нет данных")];
+  return solutions.map(
+    (s) =>
+      new Paragraph({
+        text: `• Боль: ${s.pain}\n  Как автоматизировать: ${s.how}\n  Инструменты: ${
+          s.tools || "—"
+        }\n  Эффект: ${s.expected_effect || s.effect || "—"}`,
+        spacing: { after: 120 },
       })
   );
 }
@@ -51,8 +62,8 @@ export async function buildSessionDocx(params: {
       heading: HeadingLevel.HEADING_1,
     }),
     p(`Компания: ${params.companyName}`),
-    p(`Отдел: ${params.department}`),
-    p(`Должность: ${params.role}`),
+    p(`Отдел: ${params.department || "не указан"}`),
+    p(`Должность: ${params.role || "не указана"}`),
     p(`Дата: ${params.createdAt.toLocaleString("ru-RU")}`),
 
     new Paragraph({
@@ -72,6 +83,12 @@ export async function buildSessionDocx(params: {
       heading: HeadingLevel.HEADING_2,
     }),
     ...bulletList(payload?.ai_hypotheses ?? []),
+
+    new Paragraph({
+      text: "Предлагаемые решения ИИ (подробно)",
+      heading: HeadingLevel.HEADING_2,
+    }),
+    ...solutionParagraphs(payload?.ai_solutions ?? []),
 
     new Paragraph({
       text: "Черновик задачника",
@@ -120,12 +137,47 @@ export async function buildSessionDocx(params: {
     );
   }
 
-  const doc = new Document({
-    sections: [{ children }],
-  });
-
+  const doc = new Document({ sections: [{ children }] });
   const buffer = await Packer.toBuffer(doc);
   return Buffer.from(buffer);
+}
+
+function groupSection(
+  title: string,
+  groups: CompanyReport["byDepartment"]
+): Paragraph[] {
+  const children: Paragraph[] = [
+    new Paragraph({ text: title, heading: HeadingLevel.HEADING_2 }),
+  ];
+  if (!groups.length) {
+    children.push(p("Нет данных"));
+    return children;
+  }
+  for (const g of groups) {
+    children.push(
+      new Paragraph({
+        text: `${g.key} (сессий: ${g.sessionsCount}, завершено: ${g.completedCount}, потенциал: ~${g.totalEstimatedHours} ч/нед)`,
+        heading: HeadingLevel.HEADING_3,
+      })
+    );
+    children.push(p("Боли:"));
+    children.push(...bulletList(g.topPains));
+    children.push(p("Где ИИ может помочь:"));
+    children.push(...bulletList(g.aiHypotheses));
+    children.push(p("Предлагаемые решения ИИ:"));
+    children.push(...solutionParagraphs(g.aiSolutions ?? []));
+    children.push(p("Черновик задачника:"));
+    children.push(
+      ...(g.taskDraft.length
+        ? g.taskDraft.map((t) =>
+            p(`• ${t.title} — роль: ${t.role}, триггер: ${t.trigger || "—"}`)
+          )
+        : [p("Нет данных")])
+    );
+    children.push(p("Ограничения:"));
+    children.push(...bulletList(g.limits));
+  }
+  return children;
 }
 
 export async function buildCompanyDocx(report: CompanyReport): Promise<Buffer> {
@@ -139,7 +191,7 @@ export async function buildCompanyDocx(report: CompanyReport): Promise<Buffer> {
     p(`Всего сессий: ${report.sessionsCount} (завершено: ${report.completedCount})`),
     p(`Отделы: ${report.departments.join(", ") || "—"}`),
     p(`Роли: ${report.roles.join(", ") || "—"}`),
-    p(`Оценка потенциала автоматизации: ~${report.totalEstimatedHours} ч/нед`),
+    p(`Общая оценка потенциала: ~${report.totalEstimatedHours} ч/нед`),
 
     new Paragraph({
       text: "Ключевые боли по компании",
@@ -154,16 +206,18 @@ export async function buildCompanyDocx(report: CompanyReport): Promise<Buffer> {
     ...bulletList(report.aiHypotheses),
 
     new Paragraph({
+      text: "Предлагаемые решения ИИ",
+      heading: HeadingLevel.HEADING_2,
+    }),
+    ...solutionParagraphs(report.aiSolutions ?? []),
+
+    new Paragraph({
       text: "Черновик задачника",
       heading: HeadingLevel.HEADING_2,
     }),
     ...(report.taskDraft.length
-      ? report.taskDraft.map(
-          (t) =>
-            new Paragraph({
-              text: `• ${t.title} — роль: ${t.role}, триггер: ${t.trigger || "—"}`,
-              spacing: { after: 80 },
-            })
+      ? report.taskDraft.map((t) =>
+          p(`• ${t.title} — роль: ${t.role}, триггер: ${t.trigger || "—"}`)
         )
       : [p("Нет данных")]),
 
@@ -174,10 +228,30 @@ export async function buildCompanyDocx(report: CompanyReport): Promise<Buffer> {
     ...bulletList(report.limits),
   ];
 
-  const doc = new Document({
-    sections: [{ children }],
-  });
+  children.push(...groupSection("Разбивка по отделам", report.byDepartment));
+  children.push(...groupSection("Разбивка по ролям", report.byRole));
 
+  children.push(
+    new Paragraph({
+      text: "Список анкет (сессий)",
+      heading: HeadingLevel.HEADING_2,
+    })
+  );
+  if (!report.sessions.length) {
+    children.push(p("Нет сессий"));
+  } else {
+    for (const s of report.sessions) {
+      children.push(
+        p(
+          `${new Date(s.createdAt).toLocaleString("ru-RU")} — ${s.department} / ${s.role} — статус: ${s.status}, отчёт: ${
+            s.hasReport ? "готов" : "нет"
+          }, ~${s.estimatedHours} ч/нед`
+        )
+      );
+    }
+  }
+
+  const doc = new Document({ sections: [{ children }] });
   const buffer = await Packer.toBuffer(doc);
   return Buffer.from(buffer);
 }
