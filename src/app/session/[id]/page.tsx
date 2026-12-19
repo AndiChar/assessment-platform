@@ -64,7 +64,7 @@ export default async function SessionPage({
       }}
     >
       <p style={{ color: "#666", fontSize: 14, marginBottom: 0 }}>
-        {session.company.name} · {session.department} · {session.role}
+        {session.company.name} · {session.department || "Отдел не указан"} · {session.role || "Должность не указана"}
       </p>
 
       <ProgressMap

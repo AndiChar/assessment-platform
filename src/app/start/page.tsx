@@ -4,37 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
-const DEPARTMENTS = [
-  "Продажи",
-  "Бухгалтерия",
-  "HR / Кадры",
-  "Маркетинг",
-  "Производство",
-  "Логистика / Снабжение",
-  "ПТО",
-  "Сметный отдел",
-  "Геодезия",
-  "Проектный / земельный отдел",
-  "Охрана труда",
-  "ИТ",
-  "Администрация",
-];
-
-const ROLES = [
-  "Охрана труда",
-  "Снабжение",
-  "Бухгалтерия",
-  "Кадры / офис-менеджер",
-  "ПТО",
-  "Сметный отдел",
-  "Геодезия",
-  "Проектный / земельный отделы",
-  "Руководители (директора, главные)",
-  "Руководитель отдела",
-  "Специалист",
-  "Менеджер",
-];
-
 type ExistingSession = {
   id: string;
   department: string;
@@ -45,7 +14,7 @@ type ExistingSession = {
 
 export default function StartPage() {
   const router = useRouter();
-  const [code, setCode] = useState("DEMO");
+  const [code, setCode] = useState("");
   const [department, setDepartment] = useState("");
   const [role, setRole] = useState("");
   const [error, setError] = useState("");
@@ -64,6 +33,12 @@ export default function StartPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    if (!code.trim()) {
+      setError("Укажи компанию (код или название) — это обязательное поле");
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/session", {
@@ -100,7 +75,7 @@ export default function StartPage() {
         }}
       >
         <p style={{ margin: "0 0 8px", fontWeight: 600 }}>
-          ⏱ Опрос займёт около 15–20 минут (25 вопросов в 5 блоках)
+          ⏱ Опрос займёт около 15–20 минут (20–25 вопросов)
         </p>
         <p style={{ margin: "0 0 8px" }}>
           Это не формальный опрос «для галочки». Чем подробнее вы опишете реальные
@@ -125,8 +100,10 @@ export default function StartPage() {
           }}
         >
           <p style={{ margin: "0 0 8px 0", fontSize: 14 }}>
-            У тебя есть незавершённая сессия: <b>{existing.department}</b> · <b>{existing.role}</b>{" "}
-            (вопрос {existing.currentStep + 1})
+            У тебя есть незавершённая сессия:{" "}
+            <b>{existing.department || "Отдел не указан"}</b> ·{" "}
+            <b>{existing.role || "Должность не указана"}</b> (вопрос{" "}
+            {existing.currentStep + 1})
           </p>
           <Link
             href={`/session/${existing.id}`}
@@ -153,11 +130,12 @@ export default function StartPage() {
 
       <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
         <label>
-          Код компании
+          Компания (код или название) <span style={{ color: "crimson" }}>*</span>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Например, DEMO"
+            placeholder="Обязательно: код или название компании"
+            required
             style={{ display: "block", width: "100%", padding: 8, marginTop: 4 }}
           />
         </label>
@@ -165,33 +143,21 @@ export default function StartPage() {
         <label>
           Отдел
           <input
-            list="departments"
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
-            placeholder="Выбери или впиши свой"
+            placeholder="Можно не указывать"
             style={{ display: "block", width: "100%", padding: 8, marginTop: 4 }}
           />
-          <datalist id="departments">
-            {DEPARTMENTS.map((d) => (
-              <option key={d} value={d} />
-            ))}
-          </datalist>
         </label>
 
         <label>
           Должность
           <input
-            list="roles"
             value={role}
             onChange={(e) => setRole(e.target.value)}
-            placeholder="Выбери или впиши свою"
+            placeholder="Можно не указывать — будут общие вопросы"
             style={{ display: "block", width: "100%", padding: 8, marginTop: 4 }}
           />
-          <datalist id="roles">
-            {ROLES.map((r) => (
-              <option key={r} value={r} />
-            ))}
-          </datalist>
         </label>
 
         {error && <p style={{ color: "crimson" }}>{error}</p>}

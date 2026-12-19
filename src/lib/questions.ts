@@ -24,6 +24,10 @@ function readPool(filename: string): PoolFile {
   return JSON.parse(raw) as PoolFile;
 }
 
+function norm(s: string) {
+  return s.trim().toLowerCase().replace(/ё/g, "е");
+}
+
 export function getQuestionsForRole(role: string): PoolQuestion[] {
   const interview = readPool("pool.interview.json");
   const roles = readPool("pool.roles.json");
@@ -31,14 +35,21 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
   const fromInterview =
     interview.blocks?.flatMap((b) => b.questions ?? []) ?? [];
 
-  const normalizedRole = role.trim().toLowerCase();
+  const normalizedRole = norm(role);
 
-  const roleEntry =
-    roles.roles?.find((r) => r.role.trim().toLowerCase() === normalizedRole) ??
-    roles.roles?.find((r) => {
-      const rName = r.role.trim().toLowerCase();
-      return normalizedRole.includes(rName) || rName.includes(normalizedRole);
-    });
+  let roleEntry: { role: string; questions: PoolQuestion[] } | undefined;
+
+  if (normalizedRole.length >= 2) {
+    roleEntry =
+      roles.roles?.find((r) => norm(r.role) === normalizedRole) ??
+      roles.roles?.find((r) => {
+        const rName = norm(r.role);
+        return (
+          rName.length >= 3 &&
+          (rName.includes(normalizedRole) || normalizedRole.includes(rName))
+        );
+      });
+  }
 
   const fromRole = roleEntry?.questions ?? [];
 
