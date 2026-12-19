@@ -7,7 +7,7 @@ export type InsightResult = {
 const AREA_KEYWORDS: Record<string, string[]> = {
   "согласования": ["согласован", "подпис", "визир", "утвержд"],
   "отчёты": ["отчёт", "отчет", "сводк", "таблиц", "свод"],
-  "ручной ввод": ["вручную", "ручн", "перенос", "копир", "перепечат"],
+  "ручной ввод": ["вручную", "ручн", "перенос", "копир", "перепечат", "забива"],
   "поиск информации": ["ищу", "поиск", "найти", "переписк", "старые письма"],
   "проверка документов": ["проверк", "сверк", "ошибк", "передел"],
   "коммуникации": ["звонк", "сообщен", "почт", "мессенджер", "прерыва"],
@@ -25,37 +25,51 @@ export function estimateInsights(
     (a) => a.raw.trim() && a.raw.trim() !== "[пропущено]"
   );
 
-  const scores: Record<string, number> = {};
-  for (const [area, words] of Object.entries(AREA_KEYWORDS)) {
-    scores[area] = 0;
+  if (valid.length === 0) {
+    return {
+      hoursPerWeek: 0,
+      topAreas: [],
+      message: "Пока мало данных для оценки. Ответьте на несколько вопросов подробнее.",
+    };
   }
 
-  let totalLength = 0;
+  const scores: Record<string, number> = {};
+  for (const area of Object.keys(AREA_KEYWORDS)) scores[area] = 0;
+
+  let totalPainHits = 0;
 
   for (const a of valid) {
     const text = `${a.questionText ?? ""} ${a.raw}`;
-    totalLength += a.raw.length;
     for (const [area, words] of Object.entries(AREA_KEYWORDS)) {
-      scores[area] += countMatches(text, words);
+      const hits = countMatches(text, words);
+      scores[area] += hits;
+      totalPainHits += hits;
     }
   }
 
   const sorted = Object.entries(scores)
     .filter(([, score]) => score > 0)
     .sort((a, b) => b[1] - a[1]);
-
   const topAreas = sorted.slice(0, 3).map(([area]) => area);
 
-  // Простая эвристика: чем больше и подробнее ответы, тем выше оценка
-  const baseHours = Math.min(20, Math.round(valid.length * 0.6 + totalLength / 800));
-  const hoursPerWeek = valid.length === 0 ? 0 : Math.max(1, baseHours);
+  // Плотность «болевых» упоминаний на один ответ
+  const density = totalPainHits / valid.length;
+
+  // Консервативная эвристика: 1–5 часов/нед на одного сотрудника.
+  // 5 — практический потолок для одной роли без глубокого аудита.
+  const baseHours = Math.min(5, Math.max(1, Math.round(density * 1.5)));
+
+  // Если ответов мало, снижаем оценку пропорционально
+  const sessionFactor = valid.length < 10 ? valid.length / 10 : 1;
+  const hoursPerWeek = Math.max(
+    valid.length >= 3 ? 1 : 0,
+    Math.round(baseHours * sessionFactor)
+  );
 
   const message =
-    valid.length === 0
-      ? "Пока мало данных для оценки. Ответьте на несколько вопросов подробнее."
-      : topAreas.length > 0
-      ? `Потенциал автоматизации: ~${hoursPerWeek} ч/нед. Основные зоны: ${topAreas.join(", ")}.`
-      : `Потенциал автоматизации: ~${hoursPerWeek} ч/нед.`;
+    topAreas.length > 0
+      ? `Потенциал автоматизации: ~${hoursPerWeek} ч/нед. Основные зоны: ${topAreas.join(", ")}. Оценка ориентировочная, уточняется по итогам глубокого аудита.`
+      : `Потенциал автоматизации: ~${hoursPerWeek} ч/нед. Оценка ориентировочная.`;
 
   return { hoursPerWeek, topAreas, message };
 }

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
 import { askOllama } from "@/lib/ollama";
 import { generateSessionReport } from "@/lib/report";
-import { evaluateAnswer, skipClosedTopic } from "@/lib/interview";
+import { evaluateAnswer } from "@/lib/interview";
 
 export async function POST(
   req: Request,
@@ -31,7 +31,6 @@ export async function POST(
     const baseQuestion = pool[session.currentStep];
     const wasFollowUp = Boolean(session.pendingQuestionText);
 
-    // Найдём или создадим запись Question
     let question = await prisma.question.findUnique({
       where: { id: questionId },
     });
@@ -73,10 +72,9 @@ export async function POST(
     const isSkipped = raw === "[пропущено]";
 
     if (isSkipped) {
-      // Пропуск — без уточнений, сразу идём к следующему базовому вопросу
       nextStep = session.currentStep + 1;
     } else if (!wasFollowUp) {
-      // Ответ на базовый вопрос
+      // Ответ на базовый вопрос — уточнение возможно максимум одно
       const evaluation = await evaluateAnswer({
         role: session.role,
         department: session.department,
@@ -90,40 +88,15 @@ export async function POST(
         nextPendingId = `followup_${question.id}_1`;
         nextFollowUpDepth = 1;
         nextStep = session.currentStep;
-      } else if (evaluation.topicClosed && baseQuestion?.topic) {
-        nextStep = skipClosedTopic(pool, session.currentStep + 1, baseQuestion.topic);
       } else {
         nextStep = session.currentStep + 1;
       }
     } else {
-      // Ответ на уточняющий вопрос
-      const depth = session.followUpDepth;
-      if (depth < 2) {
-        const evaluation = await evaluateAnswer({
-          role: session.role,
-          department: session.department,
-          questionText: session.pendingQuestionText ?? "",
-          answer: raw,
-          followUpDepth: depth,
-        });
-
-        if (evaluation.needsFollowUp && evaluation.followUpQuestion) {
-          nextPendingText = evaluation.followUpQuestion;
-          nextPendingId = `followup_${baseQuestion?.id ?? question.id}_${depth + 1}`;
-          nextFollowUpDepth = depth + 1;
-          nextStep = session.currentStep;
-        } else {
-          nextStep = evaluation.topicClosed && baseQuestion?.topic
-            ? skipClosedTopic(pool, session.currentStep + 1, baseQuestion.topic)
-            : session.currentStep + 1;
-        }
-      } else {
-        nextStep = session.currentStep + 1;
-      }
+      // Ответ на уточнение — больше не уточняем, идём дальше
+      nextStep = session.currentStep + 1;
     }
 
     if (nextStep > pool.length) nextStep = pool.length;
-
     const isLast = nextStep >= pool.length && !nextPendingText;
 
     await prisma.session.update({
@@ -137,7 +110,6 @@ export async function POST(
       },
     });
 
-    // Резюме каждые 5 базовых вопросов
     let blockSummaryText: string | null = null;
     const shouldSummarize =
       !nextPendingText && nextStep > 0 && nextStep % 5 === 0 && !isLast;
@@ -156,7 +128,7 @@ export async function POST(
 
         const context = validAnswers
           .slice(-7)
-          .map((a, i) => `Вопрос: ${a.question.text}\nОтвет: ${a.raw}`)
+          .map((a) => `Вопрос: ${a.question.text}\nОтвет: ${a.raw}`)
           .join("\n\n");
 
         blockSummaryText = await askOllama([
@@ -167,7 +139,7 @@ export async function POST(
           },
           {
             role: "user",
-            content: `Должность: ${session.role}, отдел: ${session.department}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме на русском языке.`,
+            content: `Должность: ${session.role || "не указана"}, отдел: ${session.department || "не указан"}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме на русском языке.`,
           },
         ]);
 
