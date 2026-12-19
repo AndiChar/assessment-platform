@@ -5,6 +5,8 @@ import Link from "next/link";
 import QuestionForm from "./QuestionForm";
 import SummaryConfirmation from "./SummaryConfirmation";
 import ProgressMap from "@/components/ProgressMap";
+import InsightCard from "@/components/InsightCard";
+import { estimateInsights } from "@/lib/insights";
 
 export default async function SessionPage({
   params,
@@ -19,6 +21,10 @@ export default async function SessionPage({
       company: true,
       blocks: { orderBy: { block: "desc" }, take: 1 },
       report: true,
+      answers: {
+        orderBy: { createdAt: "asc" },
+        include: { question: true },
+      },
     },
   });
 
@@ -41,6 +47,13 @@ export default async function SessionPage({
   const lastSummary = session.blocks[0]?.summary ?? null;
   const reportPayload = session.report?.payload as any;
 
+  const insight = estimateInsights(
+    session.answers.map((a) => ({
+      raw: a.raw,
+      questionText: a.question.text,
+    }))
+  );
+
   return (
     <main
       style={{
@@ -57,6 +70,12 @@ export default async function SessionPage({
       <ProgressMap
         currentTopic={displayQuestion?.topic}
         isCompleted={isCompleted}
+      />
+
+      <InsightCard
+        hoursPerWeek={insight.hoursPerWeek}
+        message={insight.message}
+        topAreas={insight.topAreas}
       />
 
       {!isCompleted && lastSummary && (
