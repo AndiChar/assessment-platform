@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { getQuestionsForRole } from "@/lib/questions";
 import { askOllama } from "@/lib/ollama";
 import { generateSessionReport } from "@/lib/report";
-import { evaluateAnswer } from "@/lib/interview";
+import { evaluateAnswer, generateFinalAiQuestion } from "@/lib/interview";
 
 export async function POST(
   req: Request,
@@ -16,10 +16,7 @@ export async function POST(
     const raw = String(body.raw ?? "").trim();
 
     if (!questionId || !raw) {
-      return NextResponse.json(
-        { error: "Нужен ответ на вопрос" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Нужен ответ на вопрос" }, { status: 400 });
     }
 
     const session = await prisma.session.findUnique({ where: { id } });
@@ -30,16 +27,13 @@ export async function POST(
     const pool = getQuestionsForRole(session.role);
     const baseQuestion = pool[session.currentStep];
     const wasFollowUp = Boolean(session.pendingQuestionText);
+    const isFinalAi = wasFollowUp && session.currentStep >= pool.length;
 
-    let question = await prisma.question.findUnique({
-      where: { id: questionId },
-    });
+    let question = await prisma.question.findUnique({ where: { id: questionId } });
 
     if (!question) {
       const foundBase = pool.find((q) => q.id === questionId);
-      const parentId = wasFollowUp
-        ? baseQuestion?.id ?? null
-        : foundBase?.id ?? null;
+      const parentId = wasFollowUp ? baseQuestion?.id ?? null : foundBase?.id ?? null;
 
       question = await prisma.question.create({
         data: {
@@ -57,24 +51,54 @@ export async function POST(
     }
 
     await prisma.answer.create({
-      data: {
-        sessionId: session.id,
-        questionId: question.id,
-        raw,
-      },
+      data: { sessionId: session.id, questionId: question.id, raw },
     });
+
+    const allAnswersNow = await prisma.answer.findMany({
+      where: { sessionId: session.id },
+      orderBy: { createdAt: "asc" },
+      include: { question: true },
+    });
+    const validAnswersNow = allAnswersNow.filter(
+      (a) => a.raw.trim() && a.raw.trim() !== "[пропущено]"
+    );
 
     let nextStep = session.currentStep;
     let nextPendingText: string | null = null;
     let nextPendingId: string | null = null;
     let nextFollowUpDepth = 0;
+    let nextAiFinalStage = session.aiFinalStage ?? 0;
+    let finishSession = false;
 
     const isSkipped = raw === "[пропущено]";
 
-    if (isSkipped) {
+    if (isFinalAi) {
+      if (session.aiFinalStage < 2) {
+        const transcript = validAnswersNow
+          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`)
+          .join("\n\n");
+
+        const q = await generateFinalAiQuestion({
+          role: session.role,
+          department: session.department,
+          transcript,
+          stage: session.aiFinalStage + 1,
+        });
+
+        nextPendingText = q;
+        nextPendingId = `ai_final_${session.aiFinalStage + 1}`;
+        nextAiFinalStage = session.aiFinalStage + 1;
+        nextStep = pool.length;
+      } else {
+        nextPendingText = null;
+        nextPendingId = null;
+        nextStep = pool.length;
+        nextAiFinalStage = 3;
+        finishSession = true;
+      }
+    } else if (isSkipped) {
       nextStep = session.currentStep + 1;
     } else if (!wasFollowUp) {
-      // Ответ на базовый вопрос — уточнение возможно максимум одно
       const evaluation = await evaluateAnswer({
         role: session.role,
         department: session.department,
@@ -92,12 +116,41 @@ export async function POST(
         nextStep = session.currentStep + 1;
       }
     } else {
-      // Ответ на уточнение — больше не уточняем, идём дальше
       nextStep = session.currentStep + 1;
     }
 
     if (nextStep > pool.length) nextStep = pool.length;
-    const isLast = nextStep >= pool.length && !nextPendingText;
+
+    // После базовых 25 вопросов — 1–2 финальных вопроса от ИИ про боли
+    if (
+      !finishSession &&
+      !isFinalAi &&
+      nextStep >= pool.length &&
+      !nextPendingText &&
+      nextAiFinalStage === 0
+    ) {
+      if (validAnswersNow.length === 0) {
+        nextStep = pool.length;
+        nextAiFinalStage = 3;
+        finishSession = true;
+      } else {
+        const transcript = validAnswersNow
+          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw}`)
+          .join("\n\n");
+
+        const q = await generateFinalAiQuestion({
+          role: session.role,
+          department: session.department,
+          transcript,
+          stage: 1,
+        });
+
+        nextPendingText = q;
+        nextPendingId = "ai_final_1";
+        nextAiFinalStage = 1;
+        nextStep = pool.length;
+      }
+    }
 
     await prisma.session.update({
       where: { id: session.id },
@@ -106,51 +159,48 @@ export async function POST(
         pendingQuestionText: nextPendingText,
         pendingQuestionId: nextPendingId,
         followUpDepth: nextFollowUpDepth,
-        status: isLast ? "completed" : "in_progress",
+        aiFinalStage: nextAiFinalStage,
+        status: finishSession ? "completed" : "in_progress",
       },
     });
 
+    // Резюме блока каждые 5 базовых вопросов (не для финальных вопросов ИИ)
     let blockSummaryText: string | null = null;
     const shouldSummarize =
-      !nextPendingText && nextStep > 0 && nextStep % 5 === 0 && !isLast;
+      !isFinalAi &&
+      !nextPendingText &&
+      !finishSession &&
+      nextStep > 0 &&
+      nextStep % 5 === 0 &&
+      nextStep < pool.length;
 
     if (shouldSummarize) {
       try {
-        const allAnswers = await prisma.answer.findMany({
-          where: { sessionId: session.id },
-          orderBy: { createdAt: "asc" },
-          include: { question: true },
-        });
+        const recentValid = validAnswersNow.slice(-7);
+        if (recentValid.length === 0) {
+          blockSummaryText = "В этом блоке нет содержательных ответов — резюме не сформировано.";
+        } else {
+          const context = recentValid
+            .map((a) => `Вопрос: ${a.question.text}\nОтвет: ${a.raw}`)
+            .join("\n\n");
 
-        const validAnswers = allAnswers.filter(
-          (a) => a.raw.trim() !== "[пропущено]"
-        );
-
-        const context = validAnswers
-          .slice(-7)
-          .map((a) => `Вопрос: ${a.question.text}\nОтвет: ${a.raw}`)
-          .join("\n\n");
-
-        blockSummaryText = await askOllama([
-          {
-            role: "system",
-            content:
-              "Ты — ведущий аудита компании. Отвечай кратко, 2–3 предложениями, связным текстом без маркеров списка и без вступительных фраз. ВАЖНО: ответ должен быть ТОЛЬКО на русском языке. Подытожь главную боль или наблюдение из ответов сотрудника.",
-          },
-          {
-            role: "user",
-            content: `Должность: ${session.role || "не указана"}, отдел: ${session.department || "не указан"}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме на русском языке.`,
-          },
-        ]);
+          blockSummaryText = await askOllama([
+            {
+              role: "system",
+              content:
+                "Ты — ведущий аудита компании. Отвечай кратко, 2–3 предложениями, связным текстом без маркеров списка и без вступительных фраз. ВАЖНО: ответ должен быть ТОЛЬКО на русском языке. Подытожь главную боль или наблюдение из ответов сотрудника.",
+            },
+            {
+              role: "user",
+              content: `Должность: ${session.role || "не указана"}, отдел: ${session.department || "не указан"}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме на русском языке.`,
+            },
+          ]);
+        }
 
         if (blockSummaryText) {
           const blockNumber = Math.ceil(nextStep / 5);
           await prisma.blockSummary.create({
-            data: {
-              sessionId: session.id,
-              block: blockNumber,
-              summary: blockSummaryText,
-            },
+            data: { sessionId: session.id, block: blockNumber, summary: blockSummaryText },
           });
         }
       } catch (aiError) {
@@ -158,7 +208,7 @@ export async function POST(
       }
     }
 
-    if (isLast) {
+    if (finishSession) {
       try {
         await generateSessionReport(session.id);
       } catch (reportError) {
@@ -173,9 +223,6 @@ export async function POST(
     });
   } catch (error) {
     console.error("POST /api/session/[id]/answer error:", error);
-    return NextResponse.json(
-      { error: "Внутренняя ошибка сервера" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Внутренняя ошибка сервера" }, { status: 500 });
   }
 }

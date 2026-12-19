@@ -33,12 +33,10 @@ export default function StartPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-
     if (!code.trim()) {
       setError("Укажи компанию (код или название) — это обязательное поле");
       return;
     }
-
     setLoading(true);
     try {
       const res = await fetch("/api/session", {
@@ -81,11 +79,19 @@ export default function StartPage() {
           Это не формальный опрос «для галочки». Чем подробнее вы опишете реальные
           задачи, тем точнее мы поймём, какую рутину можно снять с вас и вашего отдела.
         </p>
+        <p style={{ margin: "0 0 8px" }}>
+          <b>Первые 5 вопросов — самые важные.</b> Ответьте на них максимально подробно:
+          от этого зависит, какие уточнения задаст ИИ и насколько аудит будет про вашу
+          конкретную работу.
+        </p>
+        <p style={{ margin: "0 0 8px" }}>
+          Если отвечать коротко («норм», «не знаю»), ИИ будет часто переспрашивать и
+          уточнять, пока не получит конкретику. Не сдерживайтесь: пишите про боли,
+          раздражение и рутину — это самое ценное для аудита.
+        </p>
         <p style={{ margin: 0 }}>
-          Ответы анонимны: имя не спрашиваем, в отчёт уходит только обобщённая
-          картина. Пожалуйста, отвечайте честно и развёрнуто — от этого зависит,
-          какие задачи попадут в план автоматизации. Можно прервать и вернуться:
-          прогресс сохраняется.
+          Ответы анонимны: имя не спрашиваем, в отчёт уходит только обобщённая картина.
+          Можно прервать и вернуться: прогресс сохраняется.
         </p>
       </div>
 
@@ -102,13 +108,9 @@ export default function StartPage() {
           <p style={{ margin: "0 0 8px 0", fontSize: 14 }}>
             У тебя есть незавершённая сессия:{" "}
             <b>{existing.department || "Отдел не указан"}</b> ·{" "}
-            <b>{existing.role || "Должность не указана"}</b> (вопрос{" "}
-            {existing.currentStep + 1})
+            <b>{existing.role || "Должность не указана"}</b> (вопрос {existing.currentStep + 1})
           </p>
-          <Link
-            href={`/session/${existing.id}`}
-            style={{ color: "#0070f3", fontWeight: 500 }}
-          >
+          <Link href={`/session/${existing.id}`} style={{ color: "#0070f3", fontWeight: 500 }}>
             Продолжить сессию →
           </Link>
           <button
@@ -162,11 +164,7 @@ export default function StartPage() {
 
         {error && <p style={{ color: "crimson" }}>{error}</p>}
 
-        <button
-          type="submit"
-          disabled={loading}
-          style={{ padding: 10, fontSize: 16, cursor: "pointer" }}
-        >
+        <button type="submit" disabled={loading} style={{ padding: 10, fontSize: 16, cursor: "pointer" }}>
           {loading ? "Создаём сессию..." : "Начать аудит"}
         </button>
       </form>

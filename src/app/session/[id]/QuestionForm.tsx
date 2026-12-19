@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PoolQuestion } from "@/lib/questions";
 import { getQuickReplies } from "@/lib/quickReplies";
@@ -9,31 +9,46 @@ export default function QuestionForm({
   sessionId,
   question,
   isFollowUp,
+  isAiFinal,
 }: {
   sessionId: string;
   question: PoolQuestion;
   isFollowUp?: boolean;
+  isAiFinal?: boolean;
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<string[]>([]);
-  const [details, setDetails] = useState("");
   const [value, setValue] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (question.type === "open") {
+      textareaRef.current?.focus();
+    }
+  }, [question.id, question.type]);
 
   const quickReplies =
-    question.type === "open" && !isFollowUp ? getQuickReplies(question) : [];
+    question.type === "open" && !isFollowUp && !isAiFinal
+      ? getQuickReplies(question)
+      : [];
 
   function toggleChip(chip: string) {
-    setSelected((prev) =>
-      prev.includes(chip) ? prev.filter((c) => c !== chip) : [...prev, chip]
-    );
-  }
-
-  function buildOpenAnswer() {
-    const parts = [...selected];
-    if (details.trim()) parts.push(details.trim());
-    return parts.join("; ");
+    setValue((prev) => {
+      const lowerPrev = prev.toLowerCase();
+      const lowerChip = chip.toLowerCase();
+      if (lowerPrev.includes(lowerChip)) {
+        const escaped = chip.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const re = new RegExp(`(^|;\\s*)${escaped}(?=;|$)`, "i");
+        return prev
+          .replace(re, "")
+          .replace(/^;\s*/, "")
+          .replace(/;\s*$/, "")
+          .trim();
+      }
+      const trimmed = prev.trim();
+      return trimmed ? `${trimmed}; ${chip}` : chip;
+    });
   }
 
   async function sendAnswer(raw: string) {
@@ -50,8 +65,6 @@ export default function QuestionForm({
         setError(data.error ?? "Не удалось сохранить ответ");
         return;
       }
-      setSelected([]);
-      setDetails("");
       setValue("");
       router.refresh();
     } catch {
@@ -61,14 +74,18 @@ export default function QuestionForm({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const answer = question.type === "open" ? buildOpenAnswer() : value;
+  async function submitAnswer() {
+    const answer = question.type === "open" ? value.trim() : value;
     if (!answer.trim()) {
       setError("Выбери вариант или напиши ответ");
       return;
     }
     await sendAnswer(answer);
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    submitAnswer();
   }
 
   async function handleSkip() {
@@ -81,16 +98,26 @@ export default function QuestionForm({
       style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16 }}
     >
       <style>{`
-        @keyframes ap-spin {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes ap-fill {
-          0% { width: 0%; }
-          100% { width: 100%; }
-        }
+        @keyframes ap-spin { to { transform: rotate(360deg); } }
+        @keyframes ap-fill { 0% { width: 0%; } 100% { width: 100%; } }
       `}</style>
 
-      {isFollowUp && (
+      {isAiFinal ? (
+        <span
+          style={{
+            alignSelf: "flex-start",
+            fontSize: 12,
+            padding: "3px 8px",
+            borderRadius: 999,
+            background: "#f3e8ff",
+            border: "1px solid #d8b4fe",
+            color: "#6b21a8",
+            fontWeight: 500,
+          }}
+        >
+          Финальный вопрос от ИИ — про боли и автоматизацию
+        </span>
+      ) : isFollowUp ? (
         <span
           style={{
             alignSelf: "flex-start",
@@ -105,18 +132,19 @@ export default function QuestionForm({
         >
           Уточняющий вопрос по вашему ответу
         </span>
-      )}
+      ) : null}
 
       <h1 style={{ fontSize: 22, margin: 0 }}>{question.text}</h1>
 
       {question.type === "choice" && question.options && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {question.options.map((opt) => (
+          {question.options.map((opt, idx) => (
             <label key={opt} style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input
                 type="radio"
                 name="answer"
                 value={opt}
+                autoFocus={idx === 0}
                 checked={value === opt}
                 onChange={(e) => setValue(e.target.value)}
               />
@@ -128,12 +156,13 @@ export default function QuestionForm({
 
       {question.type === "scale" && question.scale && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {question.scale.map((opt) => (
+          {question.scale.map((opt, idx) => (
             <label key={opt} style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input
                 type="radio"
                 name="answer"
                 value={opt}
+                autoFocus={idx === 0}
                 checked={value === opt}
                 onChange={(e) => setValue(e.target.value)}
               />
@@ -148,11 +177,11 @@ export default function QuestionForm({
           {quickReplies.length > 0 && (
             <div>
               <p style={{ fontSize: 13, color: "#666", margin: "0 0 6px" }}>
-                Быстрый выбор (можно несколько):
+                Быстрый выбор (клик добавляет текст в поле, можно редактировать):
               </p>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {quickReplies.map((chip) => {
-                  const active = selected.includes(chip);
+                  const active = value.toLowerCase().includes(chip.toLowerCase());
                   return (
                     <button
                       key={chip}
@@ -177,13 +206,23 @@ export default function QuestionForm({
           )}
 
           <textarea
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
+            ref={textareaRef}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submitAnswer();
+              }
+            }}
             rows={3}
+            autoFocus
             placeholder={
-              isFollowUp
+              isAiFinal
+                ? "Опишите боли, раздражение, рутину — можно пожаловаться..."
+                : isFollowUp
                 ? "Напиши уточнение..."
-                : "Добавь детали (необязательно, если выбрал(а) чипы)..."
+                : "Можно сразу печатать. Enter — отправить, Shift+Enter — новая строка."
             }
             style={{ padding: 10, fontFamily: "inherit", fontSize: 15 }}
           />
@@ -244,22 +283,8 @@ export default function QuestionForm({
 
       {loading && (
         <div style={{ marginTop: 4 }}>
-          <div
-            style={{
-              height: 5,
-              background: "#e8eef8",
-              borderRadius: 3,
-              overflow: "hidden",
-            }}
-          >
-            <div
-              style={{
-                height: 5,
-                background: "#0070f3",
-                borderRadius: 3,
-                animation: "ap-fill 2s ease-in-out infinite",
-              }}
-            />
+          <div style={{ height: 5, background: "#e8eef8", borderRadius: 3, overflow: "hidden" }}>
+            <div style={{ height: 5, background: "#0070f3", borderRadius: 3, animation: "ap-fill 2s ease-in-out infinite" }} />
           </div>
           <p style={{ fontSize: 12, color: "#888", marginTop: 6 }}>
             Анализируем ответ, это может занять несколько секунд...

@@ -27,6 +27,7 @@ model Session {
   pendingQuestionText String?
   pendingQuestionId   String?
   followUpDepth       Int            @default(0)
+  aiFinalStage        Int            @default(0)
   createdAt           DateTime       @default(now())
   updatedAt           DateTime       @updatedAt
   answers             Answer[]
