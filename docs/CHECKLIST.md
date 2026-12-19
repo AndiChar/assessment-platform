@@ -1,85 +1,65 @@
 # Чек-лист по мелким шагам
 
-Отмечай `[x]` по мере выполнения. Каждый пункт — атомарный шаг,
-который можно сделать за один заход.
-
 ## Этап 0. Репозиторий и каркас
-- [x] Создать GitHub-репозиторий `assessment-platform`
-- [x] Добавить `.gitignore`
+- [x] GitHub-репозиторий `assessment-platform`
+- [x] `.gitignore`
 - [x] `README.md`
 - [x] `docs/SPEC.md` (v2.1)
 - [x] `docs/DECISIONS.md`
 - [x] `docs/CHECKLIST.md`
 - [x] Каркас Next.js + React + TypeScript
-- [x] `tsconfig.json` с алиасом `@/* -> ./src/*`
-- [x] `next.config.ts` с `serverExternalPackages` для нативных модулей
-- [ ] Docker Compose (Next.js + Ollama + Postgres) — отложено до деплоя,
-      локально используется Ollama на хосте и SQLite
+- [x] `tsconfig.json` (алиас `@/* -> ./src/*`)
+- [x] `next.config.ts` (`serverExternalPackages`)
+- [x] Docker Compose + Dockerfile (Next.js + Ollama + SQLite volume)
 
 ## Этап 1. Данные и пул вопросов
-- [x] `questions/pool.universal.json` (расширен: стек, мессенджеры, хранение файлов, отчёты)
-- [x] `questions/pool.roles.json`
-- [x] `questions/pool.topics.json`
+- [x] `questions/pool.interview.json` (4 блока × 5 = 20 общих вопросов)
+- [x] `questions/pool.roles.json` (5 вопросов под роли)
+- [x] `questions/pool.universal.json` / `pool.topics.json` (резерв)
 - [x] `questions/README.md`
-- [x] `prisma/schema.prisma` — Company, Session, Question, Answer, BlockSummary, Report
-- [x] Первая миграция SQLite (`npx prisma migrate dev --name init`)
-- [x] Сид тестовой компании DEMO (`prisma/seed.mjs`)
-- [x] `src/lib/db.ts` — Prisma Client 7 + `@prisma/adapter-better-sqlite3`
-- [x] `src/lib/questions.ts` — загрузчик пулов по роли/темам
-- [x] `src/lib/quickReplies.ts` — чипы быстрых ответов по вопросам и темам
+- [x] `prisma/schema.prisma` (Company, Session, Question, Answer, BlockSummary, Report)
+- [x] Миграции SQLite + сид DEMO
+- [x] `src/lib/db.ts` (Prisma 7 + better-sqlite3 adapter)
+- [x] `src/lib/questions.ts` (20–25 вопросов, ролевой матчинг)
+- [x] `src/lib/quickReplies.ts` (чипы быстрых ответов)
 
 ## Этап 2. Вход и сессия
-- [x] Страница `/start`: компания, отдел, должность (ручной ввод тоже)
-- [x] Мотивационный блок на `/start` (15–20 мин, анонимность, ответственность)
-- [x] `POST /api/session`: создание Session + httpOnly-cookie `session_id`
-- [x] `GET /api/session/current`: проверка незавершённой сессии по cookie
-- [x] Продолжение сессии по cookie + сброс cookie после завершения
-- [x] Заглушка/страница `/session/[id]`
+- [x] `/start`: компания обязательна (код или название), отдел/должность опциональны
+- [x] Мотивационный блок на `/start`
+- [x] Поиск компании по коду или названию + автосоздание новой
+- [x] `POST /api/session` + httpOnly-cookie
+- [x] `GET /api/session/current` + продолжение сессии по cookie
+- [x] Сброс cookie после завершения
 
-## Этап 3. Движок интервью (без ИИ, на пуле)
-- [x] `POST /api/session/[id]/answer` — сохранение ответа, сдвиг шага
-- [x] `QuestionForm` — рендер open / choice / scale
-- [x] Чипы быстрых ответов + поле «дополнить деталями» + «Пропустить вопрос»
-- [x] Обновлённая `/session/[id]` под текущий вопрос из пула
-- [x] Прогресс-карта: 6 этапов («Знакомство → Мой день → Боли → Документы → Ограничения → Итог»)
-- [x] Проверка: сессия проходит от начала до конца на пуле (~28 вопросов)
+## Этап 3. Движок интервью
+- [x] `POST /api/session/[id]/answer`
+- [x] Формы open / choice / scale + чипы + пропуск вопроса
+- [x] Прогресс-карта из 6 этапов
+- [x] Плавный прогресс-бар загрузки при ответе
 
-## Этап 4. Подключение ИИ (Ollama)
-- [x] Локальный Ollama + модель `qwen2.5-coder:14b` в `.env`
-- [x] `src/lib/ollama.ts` — обёртка `/api/chat`, таймаут, `keep_alive`
-- [x] Резюме блока после каждых 5 ответов (сохранение в `BlockSummary`)
-- [x] Карточка «Вот что я понял из предыдущего блока» на странице сессии
-- [x] Промпт с жёстким требованием русского языка для резюме и отчёта
-- [x] Генерация финального JSON-отчёта (`src/lib/report.ts`) + отображение на экране
-- [x] Форма подтверждения сводки в конце (`SummaryConfirmation` + `POST /feedback`)
-- [ ] Адаптивные уточняющие вопросы от модели:
-  - [ ] миграция БД: `pendingQuestionId` в Session, `isFollowUp` / `parentQuestionId` в Question
-  - [ ] `src/lib/interview.ts` — выбор следующего вопроса (уточнение или из пула)
-  - [ ] оценка ответа моделью (JSON: `needsFollowUp`, `followUpQuestion`, `topicClosed`)
-  - [ ] лимит 1–2 уточнения на вопрос
-  - [ ] пропуск закрытых тем и мягкое завершение ветки после 2–3 уклонений
-  - [ ] отфильтровать `[пропущено]` из контекста резюме и отчёта
+## Этап 4. ИИ (Ollama)
+- [x] `src/lib/ollama.ts`, `qwen2.5-coder:14b`
+- [x] Резюме блока каждые 5 вопросов
+- [x] Финальный JSON-отчёт (`src/lib/report.ts`)
+- [x] Форма подтверждения сводки (`SummaryConfirmation` + `/feedback`)
+- [x] Адаптивные уточняющие вопросы (максимум 1 уточнение на вопрос; LLM не вызывается на развёрнутые ответы)
 
 ## Этап 5. Инсайты и геймификация
 - [x] Прогресс-карта 6 этапов
-- [ ] `src/lib/insights.ts` — эвристика «часов рутины» (частота × длительность × повторяемость)
-- [ ] Карточка инсайта после блока (например, «~6 ч/нед на согласования»)
-- [ ] Счётчик сэкономленных часов в реальном времени
-- [ ] Финальный «паспорт отдела» (карточка с итогами, можно скачать/поделиться)
-- [ ] (Опционально, позже) бейджи/уровни, мини-вызовы, микро-анимации
+- [x] `src/lib/insights.ts` + карточка инсайта
+- [x] Консервативная оценка часов (1–5 ч/нед, «ориентировочно»)
 
 ## Этап 6. Отчёт и экспорт
-- [x] Генерация `Report.payload` по завершении сессии
-- [x] Страница `/admin/reports` — список сессий, статусы, ответы, JSON отчёта
-- [ ] Сводный отчёт по компании (агрегация всех сессий по `company_id`: боли, приоритеты, оценка эффекта)
-- [ ] Экспорт отчёта в PDF (headless Chromium / puppeteer-core)
-- [ ] Экспорт отчёта в DOCX (`docx` или конвертация из HTML/Markdown)
-- [ ] Проверка: PDF/DOCX не содержат сырых персональных данных
+- [x] Генерация `Report.payload`
+- [x] `/admin/reports` — все сессии
+- [x] `/admin/companies/[code]` — сводка по компании + разбивка по отделам и ролям
+- [x] Экспорт каждой анкеты в DOCX и PDF (через печать)
+- [x] Сводный DOCX/PDF по компании
+- [x] Basic Auth (`src/proxy.ts`) на `/admin/*` и `/api/report/export/*`
 
 ## Этап 7. Деплой и пилот
-- [ ] Docker Compose для продакшена: Next.js + Ollama + Postgres
-- [ ] Публикация сайта в облаке, Ollama не доступна извне
-- [ ] Простой админ-доступ (ADMIN_API_KEY / защита `/admin/reports`)
-- [ ] Пилот: 1 компания, 3–5 человек, 2–3 отдела
-- [ ] Собрать метрики: completion rate, среднее время, точки отвала, доля уточнений
-- [ ] Поправить пул вопросов и промпты по итогам пилота
+- [x] `Dockerfile`, `.dockerignore`, `docker-compose.yml`
+- [ ] Прогон `docker compose up -d --build` на сервере/VPS
+- [ ] Загрузка модели в контейнер Ollama
+- [ ] HTTPS + домен (Nginx/Caddy)
+- [ ] Пилот: 1 компания, 3–5 человек, замеры и правки
