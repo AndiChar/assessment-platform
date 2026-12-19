@@ -37,3 +37,5 @@ prisma/*.db-journal
 .claude/
 .windsurf/
 skills-lock.json
+# local docker data / sqlite
+data/
