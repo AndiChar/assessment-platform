@@ -25,7 +25,30 @@ function readPool(filename: string): PoolFile {
 }
 
 function norm(s: string) {
-  return s.trim().toLowerCase().replace(/ё/g, "е");
+  return s.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
+}
+
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[][] = Array.from({ length: m + 1 }, () =>
+    Array(n + 1).fill(0)
+  );
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[m][n];
 }
 
 export function getQuestionsForRole(role: string): PoolQuestion[] {
@@ -36,19 +59,53 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
     interview.blocks?.flatMap((b) => b.questions ?? []) ?? [];
 
   const normalizedRole = norm(role);
+  const candidates = roles.roles ?? [];
 
   let roleEntry: { role: string; questions: PoolQuestion[] } | undefined;
 
   if (normalizedRole.length >= 2) {
-    roleEntry =
-      roles.roles?.find((r) => norm(r.role) === normalizedRole) ??
-      roles.roles?.find((r) => {
+    // 1. Точное совпадение
+    roleEntry = candidates.find((r) => norm(r.role) === normalizedRole);
+
+    // 2. Вхождение подстроки
+    if (!roleEntry) {
+      roleEntry = candidates.find((r) => {
         const rName = norm(r.role);
         return (
           rName.length >= 3 &&
           (rName.includes(normalizedRole) || normalizedRole.includes(rName))
         );
       });
+    }
+
+    // 3. Опечатки на уровне всей строки (до 2 правок)
+    if (!roleEntry) {
+      roleEntry = candidates.find((r) => {
+        const rName = norm(r.role);
+        if (rName.length < 6) return false;
+        return levenshtein(rName, normalizedRole) <= 2;
+      });
+    }
+
+    // 4. Опечатки по словам (например, «генеральный дтректор»)
+    if (!roleEntry) {
+      roleEntry = candidates.find((r) => {
+        const rTokens = norm(r.role)
+          .split(/[^a-zа-я0-9]+/)
+          .filter((t) => t.length >= 4);
+        const uTokens = normalizedRole
+          .split(/[^a-zа-я0-9]+/)
+          .filter((t) => t.length >= 4);
+        if (rTokens.length === 0 || uTokens.length === 0) return false;
+        let matches = 0;
+        for (const rt of rTokens) {
+          if (uTokens.some((ut) => ut === rt || levenshtein(ut, rt) <= 1)) {
+            matches++;
+          }
+        }
+        return matches >= Math.min(2, rTokens.length);
+      });
+    }
   }
 
   const fromRole = roleEntry?.questions ?? [];
@@ -63,5 +120,5 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
     }
   }
 
-  return result.slice(0, 25);
+  return result.slice(0, 50);
 }

@@ -1,9 +1,19 @@
+function pluralQuestions(n: number) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "вопрос";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return "вопроса";
+  return "вопросов";
+}
+
 const STAGES = [
   { id: "block1", label: "Общий", topics: ["real_day", "time_sinks", "automation"] },
-  { id: "block2", label: "Документы", topics: ["documents"] },
+  { id: "block2", label: "Документы", topics: ["documents", "path"] },
   { id: "block3", label: "Коммуникации", topics: ["communications"] },
   { id: "block4", label: "Отчётность", topics: ["reporting"] },
-  { id: "block5", label: "Специфика роли", topics: ["role_specific"] },
+  { id: "block5", label: "Совмещение", topics: ["overload"] },
+  { id: "block6", label: "Знания", topics: ["knowledge"] },
+  { id: "block7", label: "Специфика роли", topics: ["role_specific", "strategy"] },
   { id: "final", label: "Итог", topics: ["__done__"] },
 ];
 
@@ -69,7 +79,7 @@ export default function ProgressMap({
             />
           </div>
           <div style={{ fontSize: 12, color: "#777", marginTop: 4 }}>
-            Прогресс: {percent}% · осталось {remaining} вопросов
+            Прогресс: {percent}% · осталось {remaining} {pluralQuestions(remaining)}
           </div>
         </div>
       )}
