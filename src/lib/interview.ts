@@ -49,7 +49,7 @@ export async function evaluateAnswer(params: {
           content: `Должность: ${role || "не указана"}, отдел: ${department || "не указан"}\nВопрос: ${questionText}\nОтвет: ${answer}`,
         },
       ],
-      { timeoutMs: 20000, maxTokens: 150 }
+      { timeoutMs: 30000, maxTokens: 300, think: false }
     );
 
     const match = raw.match(/\{[\s\S]*\}/);
@@ -99,7 +99,7 @@ export async function generateFinalAiQuestion(params: {
           content: `Должность: ${role || "не указана"}, отдел: ${department || "не указан"}\nСтадия: ${stage}\nОтветы сотрудника:\n${transcript}\n\nСформулируй вопрос.`,
         },
       ],
-      { timeoutMs: 25000, maxTokens: 180 }
+      { timeoutMs: 40000, maxTokens: 400, think: false }
     );
 
     const match = raw.match(/\{[\s\S]*\}/);

@@ -177,7 +177,7 @@ export async function POST(
               role: "user",
               content: `Должность: ${session.role || "не указана"}, отдел: ${session.department || "не указан"}.\n\nПоследние ответы:\n${context}\n\nНапиши короткое резюме на русском языке.`,
             },
-          ]);
+          ], { timeoutMs: 60000, maxTokens: 450, think: false });
         }
 
         if (blockSummaryText) {

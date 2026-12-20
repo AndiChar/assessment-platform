@@ -95,7 +95,7 @@ ${transcript}
       },
       { role: "user", content: prompt },
     ],
-    { timeoutMs: 240000, maxTokens: 1800 }
+    { timeoutMs: 240000, maxTokens: 2200, think: false }
   );
 
   const jsonMatch = raw.match(/\{[\s\S]*\}/);
