@@ -6,9 +6,7 @@ import QuestionForm from "./QuestionForm";
 import SummaryConfirmation from "./SummaryConfirmation";
 import ReportGenerator from "./ReportGenerator";
 import ProgressMap from "@/components/ProgressMap";
-import InsightCard from "@/components/InsightCard";
 import EngagementBanner from "@/components/EngagementBanner";
-import { estimateInsights } from "@/lib/insights";
 
 export default async function SessionPage({
   params,
@@ -49,16 +47,6 @@ export default async function SessionPage({
   const isCompleted = !displayQuestion;
   const lastSummary = session.blocks[0]?.summary ?? null;
   const reportPayload = session.report?.payload as any;
-  const validAnswers = session.answers.filter(
-    (a) => a.raw.trim() && a.raw.trim() !== "[пропущено]"
-  );
-
-  const insight = estimateInsights(
-    session.answers.map((a) => ({
-      raw: a.raw,
-      questionText: a.question.text,
-    }))
-  );
 
   return (
     <main
@@ -87,14 +75,6 @@ export default async function SessionPage({
           total={questions.length}
           isCompleted={isCompleted}
           isFinalAi={isFinalAi}
-        />
-      )}
-
-      {!isCompleted && validAnswers.length > 0 && (
-        <InsightCard
-          hoursPerWeek={insight.hoursPerWeek}
-          message={insight.message}
-          topAreas={insight.topAreas}
         />
       )}
 
