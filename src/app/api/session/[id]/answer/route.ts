@@ -72,7 +72,7 @@ export async function POST(
     const isSkipped = raw === "[пропущено]";
 
     const previousFinalQuestions = allAnswersNow
-      .filter((a) => a.question.isFollowUp && a.question.text !== session.pendingQuestionText)
+      .filter((a) => a.question.isFollowUp && a.question.id.startsWith("ai_final_"))
       .map((a) => a.question.text);
 
     if (isFinalAi) {

@@ -73,6 +73,50 @@ export async function evaluateAnswer(params: {
   return { needsFollowUp: false, followUpQuestion: "", topicClosed: false };
 }
 
+function normalizeForCompare(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ё/g, "е")
+    .replace(/[^a-zа-я0-9\s]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function levenshteinSimple(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = new Array(n + 1);
+  for (let j = 0; j <= n; j++) dp[j] = j;
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function similarityRatio(a: string, b: string): number {
+  const na = normalizeForCompare(a);
+  const nb = normalizeForCompare(b);
+  if (!na || !nb) return 0;
+  const maxLen = Math.max(na.length, nb.length);
+  return 1 - levenshteinSimple(na, nb) / maxLen;
+}
+
+function isTooSimilar(q: string, previous: string[]): boolean {
+  for (const p of previous) {
+    if (similarityRatio(q, p) > 0.6) return true;
+  }
+  return false;
+}
+
 export async function generateFinalAiQuestion(params: {
   role: string;
   department: string;
@@ -82,36 +126,48 @@ export async function generateFinalAiQuestion(params: {
 }): Promise<string> {
   const { role, department, transcript, stage, previousQuestions = [] } = params;
 
-  const prevBlock = previousQuestions.length
-    ? `Уже заданные уточняющие вопросы (не повторяй их):\n${previousQuestions
-        .map((q, i) => `${i + 1}. ${q}`)
-        .join("\n")}`
-    : "Уточняющих вопросов ещё не было.";
+  const avoid: string[] = [...previousQuestions];
 
-  try {
-    const raw = await askOllama(
-      [
-        {
-          role: "system",
-          content:
-            'Ты — ИИ-аудитор компании. Твоя задача — проверить, всё ли ты правильно понял из ответов сотрудника, всё ли вяжется и чего не хватает для полной картины. Задай ОДИН короткий уточняющий вопрос на русском, который закроет пробел. Не повторяй уже заданные вопросы. Если всё понятно и вопросов больше нет — верни {"question": ""}. Верни строго валидный JSON без markdown: {"question": "..."}',
-        },
-        {
-          role: "user",
-          content: `Должность: ${role || "не указана"}, отдел: ${department || "не указан"}\nСтадия уточнения: ${stage} из 3\n${prevBlock}\n\nОтветы сотрудника:\n${transcript}\n\nСформулируй следующий уточняющий вопрос или верни пустую строку, если всё понятно.`,
-        },
-      ],
-      { timeoutMs: 40000, maxTokens: 400, think: false }
-    );
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prevBlock = avoid.length
+      ? `Уже заданные или отклонённые вопросы — не повторяй их ни дословно, ни по смыслу:\n${avoid
+          .map((q, i) => `${i + 1}. ${q}`)
+          .join("\n")}`
+      : "Уточняющих вопросов ещё не было.";
 
-    const match = raw.match(/\{[\s\S]*\}/);
-    if (match) {
-      const parsed = JSON.parse(match[0]) as { question?: string };
-      const q = String(parsed.question ?? "").trim();
-      return q;
+    const retryNote =
+      attempt > 0
+        ? "\n\nВНИМАНИЕ: предыдущий твой вариант был слишком похож на уже заданный вопрос. Придумай СОВЕРШЕННО ДРУГОЙ вопрос про другой аспект работы сотрудника."
+        : "";
+
+    try {
+      const raw = await askOllama(
+        [
+          {
+            role: "system",
+            content:
+              'Ты — ИИ-аудитор компании. Проверь, всё ли ты правильно понял из ответов сотрудника, всё ли вяжется и чего не хватает для полной картины. Задай ОДИН короткий уточняющий вопрос на русском, который закроет пробел. НЕ повторяй уже заданные вопросы ни дословно, ни по смыслу. Если всё понятно — верни {"question": ""}. Верни строго валидный JSON без markdown: {"question": "..."}',
+          },
+          {
+            role: "user",
+            content: `Должность: ${role || "не указана"}, отдел: ${department || "не указан"}\nСтадия уточнения: ${stage} из 3\n\n${prevBlock}\n\nОтветы сотрудника:\n${transcript}\n\nСформулируй следующий уточняющий вопрос.${retryNote}`,
+          },
+        ],
+        { timeoutMs: 40000, maxTokens: 400, think: false }
+      );
+
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (match) {
+        const parsed = JSON.parse(match[0]) as { question?: string };
+        const q = String(parsed.question ?? "").trim();
+        if (!q) return "";
+        if (!isTooSimilar(q, avoid)) return q;
+        avoid.push(q);
+        continue;
+      }
+    } catch (err) {
+      console.error("generateFinalAiQuestion error:", err);
     }
-  } catch (err) {
-    console.error("generateFinalAiQuestion error:", err);
   }
 
   return "";
