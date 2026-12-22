@@ -78,13 +78,15 @@ export async function generateFinalAiQuestion(params: {
   department: string;
   transcript: string;
   stage: number;
+  previousQuestions?: string[];
 }): Promise<string> {
-  const { role, department, transcript, stage } = params;
+  const { role, department, transcript, stage, previousQuestions = [] } = params;
 
-  const fallback =
-    stage === 1
-      ? "Что ещё в вашей работе вызывает раздражение или отнимает время, о чём мы не спросили? Опишите конкретно, можно пожаловаться."
-      : "Если бы можно было автоматизировать одну задачу, какую бы вы выбрали в первую очередь и почему?";
+  const prevBlock = previousQuestions.length
+    ? `Уже заданные уточняющие вопросы (не повторяй их):\n${previousQuestions
+        .map((q, i) => `${i + 1}. ${q}`)
+        .join("\n")}`
+    : "Уточняющих вопросов ещё не было.";
 
   try {
     const raw = await askOllama(
@@ -92,11 +94,11 @@ export async function generateFinalAiQuestion(params: {
         {
           role: "system",
           content:
-            'Ты — ведущий аудита. На основе ответов сотрудника сформулируй ОДИН короткий вопрос на русском, который поможет вытащить ещё не обсуждённые боли, раздражение или рутину. Верни строго валидный JSON без markdown: {"question": "..."}',
+            'Ты — ИИ-аудитор компании. Твоя задача — проверить, всё ли ты правильно понял из ответов сотрудника, всё ли вяжется и чего не хватает для полной картины. Задай ОДИН короткий уточняющий вопрос на русском, который закроет пробел. Не повторяй уже заданные вопросы. Если всё понятно и вопросов больше нет — верни {"question": ""}. Верни строго валидный JSON без markdown: {"question": "..."}',
         },
         {
           role: "user",
-          content: `Должность: ${role || "не указана"}, отдел: ${department || "не указан"}\nСтадия: ${stage}\nОтветы сотрудника:\n${transcript}\n\nСформулируй вопрос.`,
+          content: `Должность: ${role || "не указана"}, отдел: ${department || "не указан"}\nСтадия уточнения: ${stage} из 3\n${prevBlock}\n\nОтветы сотрудника:\n${transcript}\n\nСформулируй следующий уточняющий вопрос или верни пустую строку, если всё понятно.`,
         },
       ],
       { timeoutMs: 40000, maxTokens: 400, think: false }
@@ -106,13 +108,13 @@ export async function generateFinalAiQuestion(params: {
     if (match) {
       const parsed = JSON.parse(match[0]) as { question?: string };
       const q = String(parsed.question ?? "").trim();
-      if (q) return q;
+      return q;
     }
   } catch (err) {
     console.error("generateFinalAiQuestion error:", err);
   }
 
-  return fallback;
+  return "";
 }
 
 export function skipClosedTopic(

@@ -71,13 +71,38 @@ export async function POST(
 
     const isSkipped = raw === "[пропущено]";
 
+    const previousFinalQuestions = allAnswersNow
+      .filter((a) => a.question.isFollowUp && a.question.text !== session.pendingQuestionText)
+      .map((a) => a.question.text);
+
     if (isFinalAi) {
-      // Ответили на единственный финальный вопрос ИИ → сразу завершаем сессию
-      nextPendingText = null;
-      nextPendingId = null;
-      nextStep = pool.length;
-      nextAiFinalStage = 3;
-      finishSession = true;
+      if (session.aiFinalStage < 3) {
+        const q = await generateFinalAiQuestion({
+          role: session.role,
+          department: session.department,
+          transcript: validAnswersNow
+            .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw.slice(0, 350)}`)
+            .join("\n\n")
+            .slice(0, 6000),
+          stage: session.aiFinalStage + 1,
+          previousQuestions: previousFinalQuestions,
+        });
+
+        if (q) {
+          nextPendingText = q;
+          nextPendingId = `ai_final_${session.aiFinalStage + 1}`;
+          nextAiFinalStage = session.aiFinalStage + 1;
+          nextStep = pool.length;
+        } else {
+          finishSession = true;
+          nextAiFinalStage = 4;
+          nextStep = pool.length;
+        }
+      } else {
+        finishSession = true;
+        nextAiFinalStage = 4;
+        nextStep = pool.length;
+      }
     } else if (isSkipped) {
       nextStep = session.currentStep + 1;
     } else if (!wasFollowUp) {
@@ -103,7 +128,6 @@ export async function POST(
 
     if (nextStep > pool.length) nextStep = pool.length;
 
-    // После базовых вопросов — один финальный вопрос от ИИ (если есть хоть какие-то ответы)
     if (
       !finishSession &&
       !isFinalAi &&
@@ -113,24 +137,30 @@ export async function POST(
     ) {
       if (validAnswersNow.length === 0) {
         finishSession = true;
-        nextAiFinalStage = 3;
+        nextAiFinalStage = 4;
+        nextStep = pool.length;
       } else {
-        const transcript = validAnswersNow
-          .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw.slice(0, 300)}`)
-          .join("\n\n")
-          .slice(0, 5000);
-
         const q = await generateFinalAiQuestion({
           role: session.role,
           department: session.department,
-          transcript,
+          transcript: validAnswersNow
+            .map((a, i) => `Вопрос ${i + 1}: ${a.question.text}\nОтвет: ${a.raw.slice(0, 350)}`)
+            .join("\n\n")
+            .slice(0, 6000),
           stage: 1,
+          previousQuestions: previousFinalQuestions,
         });
 
-        nextPendingText = q;
-        nextPendingId = "ai_final_1";
-        nextAiFinalStage = 1;
-        nextStep = pool.length;
+        if (q) {
+          nextPendingText = q;
+          nextPendingId = "ai_final_1";
+          nextAiFinalStage = 1;
+          nextStep = pool.length;
+        } else {
+          finishSession = true;
+          nextAiFinalStage = 4;
+          nextStep = pool.length;
+        }
       }
     }
 
@@ -146,7 +176,6 @@ export async function POST(
       },
     });
 
-    // Резюме блока каждые 5 базовых вопросов (не для финальных вопросов ИИ)
     let blockSummaryText: string | null = null;
     const shouldSummarize =
       !isFinalAi &&
@@ -171,7 +200,7 @@ export async function POST(
             {
               role: "system",
               content:
-                "Ты — ведущий аудита компании. Отвечай кратко, 2–3 предложениями, связным текстом без маркеров списка и без вступительных фраз. ВАЖНО: ответ должен быть ТОЛЬКО на русском языке. Подытожь главную боль или наблюдение из ответов сотрудника.",
+                "Ты — ведущий аудита компании. Отвечай кратко, 2–3 предложениями, связным текстом без маркеров списка и без вступительных фраз. ВАЖНО: ответ должен быть ТОЛЬКО на русском языке. Подытожь главную боль или наблюдение из ответов сотрудника. В конце добавь одну короткую фразу с лёгкой похвалой или шуткой (1 предложение), но не переигрывай — максимум 1–2 улыбки за весь опрос.",
             },
             {
               role: "user",
@@ -191,7 +220,33 @@ export async function POST(
       }
     }
 
-    // Отчёт теперь генерируется отдельным запросом на экране завершения!
+    if (finishSession) {
+      try {
+        const praise = await askOllama(
+          [
+            {
+              role: "system",
+              content:
+                "Ты — ИИ-аудитор. Сотрудник прошёл опрос. Напиши короткое (2–3 предложения) дружеское завершение: похвали за подробные ответы (если они есть), добавь одну лёгкую шутку или доброе слово и скажи, что отчёт будет передан руководителю. Не переигрывай. Верни только текст на русском.",
+            },
+            {
+              role: "user",
+              content: `Должность: ${session.role || "не указана"}, отдел: ${session.department || "не указан"}. Содержательных ответов: ${validAnswersNow.length}.`,
+            },
+          ],
+          { timeoutMs: 30000, maxTokens: 250, think: false }
+        );
+
+        if (praise) {
+          await prisma.blockSummary.create({
+            data: { sessionId: session.id, block: 999, summary: praise },
+          });
+        }
+      } catch (praiseError) {
+        console.error("Final praise error:", praiseError);
+      }
+    }
+
     return NextResponse.json({
       ok: true,
       currentStep: nextStep,

@@ -40,7 +40,12 @@ export default function QuestionForm({
     fetch(`/api/session/${sessionId}/hint`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ questionId: question.id, questionText: question.text }),
+      body: JSON.stringify({
+        questionId: question.id,
+        questionText: question.text,
+        isFollowUp: Boolean(isFollowUp),
+        isAiFinal: Boolean(isAiFinal),
+      }),
     })
       .then((r) => r.json())
       .then((d) => {
@@ -53,7 +58,7 @@ export default function QuestionForm({
     return () => {
       cancelled = true;
     };
-  }, [sessionId, question.id, question.text]);
+  }, [sessionId, question.id, question.text, isFollowUp, isAiFinal]);
 
   const quickReplies =
     question.type === "open" && !isFollowUp && !isAiFinal
@@ -67,7 +72,11 @@ export default function QuestionForm({
       if (lowerPrev.includes(lowerChip)) {
         const escaped = chip.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         const re = new RegExp(`(^|;\\s*)${escaped}(?=;|$)`, "i");
-        return prev.replace(re, "").replace(/^;\s*/, "").replace(/;\s*$/, "").trim();
+        return prev
+          .replace(re, "")
+          .replace(/^;\s*/, "")
+          .replace(/;\s*$/, "")
+          .trim();
       }
       const trimmed = prev.trim();
       return trimmed ? `${trimmed}; ${chip}` : chip;
@@ -124,25 +133,49 @@ export default function QuestionForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16 }}>
+    <form
+      onSubmit={handleSubmit}
+      style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 16 }}
+    >
       <style>{`
         @keyframes ap-spin { to { transform: rotate(360deg); } }
         @keyframes ap-fill { 0% { width: 0%; } 100% { width: 100%; } }
       `}</style>
 
       {isAiFinal ? (
-        <span style={{ alignSelf: "flex-start", fontSize: 12, padding: "3px 8px", borderRadius: 999, background: "#f3e8ff", border: "1px solid #d8b4fe", color: "#6b21a8", fontWeight: 500 }}>
-          Финальный вопрос от ИИ — про боли и автоматизацию
+        <span
+          style={{
+            alignSelf: "flex-start",
+            fontSize: 12,
+            padding: "3px 8px",
+            borderRadius: 999,
+            background: "#f3e8ff",
+            border: "1px solid #d8b4fe",
+            color: "#6b21a8",
+            fontWeight: 500,
+          }}
+        >
+          Уточняющий вопрос от ИИ-аудитора
         </span>
       ) : isFollowUp ? (
-        <span style={{ alignSelf: "flex-start", fontSize: 12, padding: "3px 8px", borderRadius: 999, background: "#fff3cd", border: "1px solid #ffe69c", color: "#664d03", fontWeight: 500 }}>
+        <span
+          style={{
+            alignSelf: "flex-start",
+            fontSize: 12,
+            padding: "3px 8px",
+            borderRadius: 999,
+            background: "#fff3cd",
+            border: "1px solid #ffe69c",
+            color: "#664d03",
+            fontWeight: 500,
+          }}
+        >
           Уточняющий вопрос по вашему ответу
         </span>
       ) : null}
 
       <h1 style={{ fontSize: 22, margin: 0 }}>{question.text}</h1>
 
-      {/* ИИ-подсказка */}
       {(hintLoading || hint) && question.type === "open" && (
         <div
           style={{
@@ -157,14 +190,24 @@ export default function QuestionForm({
           }}
         >
           <div style={{ fontSize: 11, color: "#666", marginBottom: 4, fontStyle: "normal" }}>
-            {hintLoading ? "ИИ готовит пример ответа…" : "Пример ответа (подсказка ИИ, можно использовать как структуру)"}
+            {hintLoading
+              ? "ИИ подбирает пример ответа с учётом ваших прошлых ответов…"
+              : "Пример ответа (ИИ опирается на ваши предыдущие ответы)"}
           </div>
           {hint && <div>{hint}</div>}
           {hint && (
             <button
               type="button"
               onClick={() => setValue(hint)}
-              style={{ marginTop: 8, background: "transparent", border: "none", color: "#0070f3", cursor: "pointer", fontSize: 12, fontStyle: "normal" }}
+              style={{
+                marginTop: 8,
+                background: "transparent",
+                border: "none",
+                color: "#0070f3",
+                cursor: "pointer",
+                fontSize: 12,
+                fontStyle: "normal",
+              }}
             >
               Вставить в поле →
             </button>
@@ -255,7 +298,7 @@ export default function QuestionForm({
             autoFocus
             placeholder={
               isAiFinal
-                ? "Опишите боли, раздражение, рутину — можно пожаловаться..."
+                ? "Ответьте конкретнее на уточнение ИИ…"
                 : isFollowUp
                 ? "Напиши уточнение..."
                 : "Можно сразу печатать. Enter — отправить, Shift+Enter — новая строка."
@@ -349,7 +392,14 @@ export default function QuestionForm({
       {loading && (
         <div style={{ marginTop: 4 }}>
           <div style={{ height: 5, background: "#e8eef8", borderRadius: 3, overflow: "hidden" }}>
-            <div style={{ height: 5, background: "#0070f3", borderRadius: 3, animation: "ap-fill 2s ease-in-out infinite" }} />
+            <div
+              style={{
+                height: 5,
+                background: "#0070f3",
+                borderRadius: 3,
+                animation: "ap-fill 2s ease-in-out infinite",
+              }}
+            />
           </div>
           <p style={{ fontSize: 12, color: "#888", marginTop: 6 }}>
             Анализируем ответ, это может занять несколько секунд...

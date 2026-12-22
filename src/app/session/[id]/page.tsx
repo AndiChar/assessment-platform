@@ -7,6 +7,7 @@ import SummaryConfirmation from "./SummaryConfirmation";
 import ReportGenerator from "./ReportGenerator";
 import ProgressMap from "@/components/ProgressMap";
 import EngagementBanner from "@/components/EngagementBanner";
+import { estimateInsights } from "@/lib/insights";
 
 export default async function SessionPage({
   params,
@@ -19,7 +20,7 @@ export default async function SessionPage({
     where: { id },
     include: {
       company: true,
-      blocks: { orderBy: { block: "desc" }, take: 1 },
+      blocks: { orderBy: { block: "desc" } },
       report: true,
       answers: {
         orderBy: { createdAt: "asc" },
@@ -45,8 +46,25 @@ export default async function SessionPage({
     : baseQuestion;
 
   const isCompleted = !displayQuestion;
-  const lastSummary = session.blocks[0]?.summary ?? null;
+  const lastBlockSummary = session.blocks.find((b) => b.block !== 999)?.summary ?? null;
+  const finalPraise = session.blocks.find((b) => b.block === 999)?.summary ?? null;
   const reportPayload = session.report?.payload as any;
+  const validAnswers = session.answers.filter(
+    (a) => a.raw.trim() && a.raw.trim() !== "[пропущено]"
+  );
+
+  const insight = estimateInsights(
+    session.answers.map((a) => ({
+      raw: a.raw,
+      questionText: a.question.text,
+    }))
+  );
+
+  const showBlockSummary =
+    !isCompleted &&
+    session.currentStep > 0 &&
+    session.currentStep % 5 === 0 &&
+    Boolean(lastBlockSummary);
 
   return (
     <main
@@ -63,7 +81,6 @@ export default async function SessionPage({
       </p>
 
       <ProgressMap
-        currentTopic={displayQuestion?.topic}
         isCompleted={isCompleted}
         currentStep={session.currentStep}
         totalQuestions={questions.length}
@@ -78,7 +95,7 @@ export default async function SessionPage({
         />
       )}
 
-      {!isCompleted && lastSummary && (
+      {showBlockSummary && (
         <div
           style={{
             margin: "16px 0",
@@ -91,7 +108,15 @@ export default async function SessionPage({
           <p style={{ margin: "0 0 6px", fontSize: 12, color: "#3b5bdb", fontWeight: 600 }}>
             Вот что я понял из предыдущего блока
           </p>
-          <p style={{ margin: 0, fontSize: 15, color: "#222" }}>{lastSummary}</p>
+          <p style={{ margin: "0 0 8px", fontSize: 15, color: "#222" }}>{lastBlockSummary}</p>
+          {validAnswers.length > 0 && (
+            <p style={{ margin: 0, fontSize: 13, color: "#2d6a4f" }}>
+              Потенциал автоматизации: ~{insight.hoursPerWeek} ч/нед.
+              {insight.topAreas.length > 0
+                ? ` Основные зоны: ${insight.topAreas.join(", ")}.`
+                : ""}
+            </p>
+          )}
         </div>
       )}
 
@@ -99,8 +124,8 @@ export default async function SessionPage({
         <div>
           <p style={{ fontSize: 14, color: "#888", marginBottom: 4 }}>
             {isFinalAi
-              ? "Финальный вопрос от ИИ"
-              : `Блок ${Math.min(session.currentStep + 1, questions.length)} из ${questions.length}${
+              ? `Уточнение ИИ ${session.aiFinalStage} из 3`
+              : `Вопрос ${Math.min(session.currentStep + 1, questions.length)} из ${questions.length}${
                   isFollowUp ? " · уточнение" : ""
                 }`}
           </p>
@@ -115,6 +140,21 @@ export default async function SessionPage({
       ) : (
         <div style={{ marginTop: 24 }}>
           <h1>Спасибо! Аудит завершён</h1>
+
+          {finalPraise && (
+            <div
+              style={{
+                marginTop: 16,
+                padding: 16,
+                borderRadius: 8,
+                background: "#e6f4ea",
+                border: "1px solid #b7e1cd",
+                color: "#1b4332",
+              }}
+            >
+              <p style={{ margin: 0, fontSize: 15 }}>{finalPraise}</p>
+            </div>
+          )}
 
           {!reportPayload && <ReportGenerator sessionId={session.id} />}
 

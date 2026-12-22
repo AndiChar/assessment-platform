@@ -1,3 +1,11 @@
+const STAGES = [
+  { label: "Рабочий день и документы" },
+  { label: "Процессы и коммуникации" },
+  { label: "Перегруз, знания, автоматизация" },
+  { label: "Специфика роли" },
+  { label: "Итог" },
+];
+
 function pluralQuestions(n: number) {
   const mod10 = n % 10;
   const mod100 = n % 100;
@@ -6,38 +14,30 @@ function pluralQuestions(n: number) {
   return "вопросов";
 }
 
-const STAGES = [
-  { id: "block1", label: "Общий", topics: ["real_day", "time_sinks", "automation"] },
-  { id: "block2", label: "Документы", topics: ["documents", "path"] },
-  { id: "block3", label: "Коммуникации", topics: ["communications"] },
-  { id: "block4", label: "Отчётность", topics: ["reporting"] },
-  { id: "block5", label: "Совмещение", topics: ["overload"] },
-  { id: "block6", label: "Знания", topics: ["knowledge"] },
-  { id: "block7", label: "Специфика роли", topics: ["role_specific", "strategy"] },
-  { id: "final", label: "Итог", topics: ["__done__"] },
-];
-
 export default function ProgressMap({
-  currentTopic,
   isCompleted,
   currentStep,
   totalQuestions,
 }: {
-  currentTopic?: string;
   isCompleted?: boolean;
   currentStep?: number;
   totalQuestions?: number;
 }) {
-  let activeIdx = 0;
-  if (isCompleted) activeIdx = STAGES.length - 1;
-  else if (currentTopic) {
-    const idx = STAGES.findIndex((s) => s.topics.includes(currentTopic));
-    if (idx >= 0) activeIdx = idx;
-  }
-
   const total = totalQuestions ?? 0;
   const done = currentStep ?? 0;
-  const percent = isCompleted ? 100 : total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+
+  let activeIdx = 0;
+  if (isCompleted) activeIdx = STAGES.length - 1;
+  else if (done < 5) activeIdx = 0;
+  else if (done < 10) activeIdx = 1;
+  else if (done < 15) activeIdx = 2;
+  else activeIdx = 3;
+
+  const percent = isCompleted
+    ? 100
+    : total > 0
+    ? Math.min(100, Math.round((done / total) * 100))
+    : 0;
   const remaining = total > 0 ? Math.max(0, total - done) : 0;
 
   return (
@@ -48,7 +48,7 @@ export default function ProgressMap({
           const isCurrent = idx === activeIdx && !isCompleted;
           return (
             <div
-              key={stage.id}
+              key={stage.label}
               style={{
                 padding: "4px 10px",
                 borderRadius: 999,

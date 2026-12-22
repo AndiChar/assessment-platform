@@ -51,6 +51,10 @@ function levenshtein(a: string, b: string): number {
   return dp[m][n];
 }
 
+function isManagerialRole(role: string): boolean {
+  return /(генеральн|директор|заместител|руководител|главн)/i.test(role);
+}
+
 export function getQuestionsForRole(role: string): PoolQuestion[] {
   const interview = readPool("pool.interview.json");
   const roles = readPool("pool.roles.json");
@@ -64,10 +68,8 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
   let roleEntry: { role: string; questions: PoolQuestion[] } | undefined;
 
   if (normalizedRole.length >= 2) {
-    // 1. Точное совпадение
     roleEntry = candidates.find((r) => norm(r.role) === normalizedRole);
 
-    // 2. Вхождение подстроки
     if (!roleEntry) {
       roleEntry = candidates.find((r) => {
         const rName = norm(r.role);
@@ -78,7 +80,6 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
       });
     }
 
-    // 3. Опечатки на уровне всей строки (до 2 правок)
     if (!roleEntry) {
       roleEntry = candidates.find((r) => {
         const rName = norm(r.role);
@@ -87,7 +88,6 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
       });
     }
 
-    // 4. Опечатки по словам (например, «генеральный дтректор»)
     if (!roleEntry) {
       roleEntry = candidates.find((r) => {
         const rTokens = norm(r.role)
@@ -108,7 +108,8 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
     }
   }
 
-  const fromRole = roleEntry?.questions ?? [];
+  const maxRoleQuestions = isManagerialRole(role) ? 10 : 5;
+  const fromRole = (roleEntry?.questions ?? []).slice(0, maxRoleQuestions);
 
   const seen = new Set<string>();
   const result: PoolQuestion[] = [];
@@ -120,5 +121,5 @@ export function getQuestionsForRole(role: string): PoolQuestion[] {
     }
   }
 
-  return result.slice(0, 50);
+  return result.slice(0, 30);
 }

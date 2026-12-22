@@ -33,8 +33,9 @@ export default function InsightCard({
       </p>
       <p style={{ margin: 0, fontSize: 15, color: "#1b4332" }}>{message}</p>
       <p style={{ margin: "6px 0 0", fontSize: 13, color: "#2d6a4f" }}>
-        Оценка сэкономленного времени: <b>{hoursPerWeek} ч/нед</b>
-      </p>
+  Оценка сэкономленного времени: <b>{hoursPerWeek} ч/нед</b>{" "}
+  <span style={{ color: "#888", fontSize: 12 }}>(ориентировочно)</span>
+</p>
     </div>
   );
 }
